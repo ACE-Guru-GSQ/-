@@ -102,25 +102,24 @@ struct Files {
                 paddingV: 14,
                 onCardTap: (): void => {
                   this.openWith(f.name);
-                },
-                slotContent: (): void => {
-                  Row({ space: 12 }) {
-                    Text('📊').fontSize(22)
-                    Column({ space: 4 }) {
-                      Text(f.name).fontSize(14).fontColor(palette().onSurface).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-                      Text(f.modified + ' · ' + f.sizeKb + ' KB').fontSize(12).fontColor(palette().onSurfaceVariant)
-                    }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-                    Text('打开 ›').fontSize(13).fontColor(palette().primary)
-                      .onClick(() => {
-                        this.openWith(f.name);
-                      })
-                    Text('🗑').fontSize(15).padding(8)
-                      .onClick(() => {
-                        this.confirmDelete(f.name);
-                      })
-                  }.width('100%')
                 }
-              })
+              }) {
+                Row({ space: 12 }) {
+                  Text('📊').fontSize(22)
+                  Column({ space: 4 }) {
+                    Text(f.name).fontSize(14).fontColor(palette().onSurface).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                    Text(f.modified + ' · ' + f.sizeKb + ' KB').fontSize(12).fontColor(palette().onSurfaceVariant)
+                  }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+                  Text('打开 ›').fontSize(13).fontColor(palette().primary)
+                    .onClick(() => {
+                      this.openWith(f.name);
+                    })
+                  Text('🗑').fontSize(15).padding(8)
+                    .onClick(() => {
+                      this.confirmDelete(f.name);
+                    })
+                }.width('100%')
+              }
             }
           }, (f: FileItem) => f.name + this.files.length)
         }

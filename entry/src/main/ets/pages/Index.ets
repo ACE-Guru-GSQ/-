@@ -150,38 +150,35 @@ struct Index {
                 paddingV: 16,
                 onCardTap: (): void => {
                   router.pushUrl({ url: 'pages/History' });
-                },
-                slotContent: (): void => {
-                  Column({ space: 6 }) {
-                    Text('🕘').fontSize(22)
-                    Text('最近转换').fontSize(14).fontWeight(FontWeight.Medium).fontColor(palette().onSurface)
-                  }.alignItems(HorizontalAlign.Center)
                 }
-              })
+              }) {
+                Column({ space: 6 }) {
+                  Text('🕘').fontSize(22)
+                  Text('最近转换').fontSize(14).fontWeight(FontWeight.Medium).fontColor(palette().onSurface)
+                }.alignItems(HorizontalAlign.Center)
+              }
               M3Card({
                 paddingV: 16,
                 onCardTap: (): void => {
                   router.pushUrl({ url: 'pages/Files' });
-                },
-                slotContent: (): void => {
-                  Column({ space: 6 }) {
-                    Text('📁').fontSize(22)
-                    Text('本地文件').fontSize(14).fontWeight(FontWeight.Medium).fontColor(palette().onSurface)
-                  }.alignItems(HorizontalAlign.Center)
                 }
-              })
+              }) {
+                Column({ space: 6 }) {
+                  Text('📁').fontSize(22)
+                  Text('本地文件').fontSize(14).fontWeight(FontWeight.Medium).fontColor(palette().onSurface)
+                }.alignItems(HorizontalAlign.Center)
+              }
               M3Card({
                 paddingV: 16,
                 onCardTap: (): void => {
                   router.pushUrl({ url: 'pages/Settings' });
-                },
-                slotContent: (): void => {
-                  Column({ space: 6 }) {
-                    Text('⚙️').fontSize(22)
-                    Text('设置').fontSize(14).fontWeight(FontWeight.Medium).fontColor(palette().onSurface)
-                  }.alignItems(HorizontalAlign.Center)
                 }
-              })
+              }) {
+                Column({ space: 6 }) {
+                  Text('⚙️').fontSize(22)
+                  Text('设置').fontSize(14).fontWeight(FontWeight.Medium).fontColor(palette().onSurface)
+                }.alignItems(HorizontalAlign.Center)
+              }
             }
             .width('100%')
 
@@ -201,19 +198,18 @@ struct Index {
                   onCardTap: (): void => {
                     const param: TaskRouteParam = { taskId: task.id };
                     router.pushUrl({ url: 'pages/TableEdit', params: param });
-                  },
-                  slotContent: (): void => {
-                    Row({ space: 10 }) {
-                      Text('📄').fontSize(20)
-                      Column({ space: 3 }) {
-                        Text(task.name).fontSize(15).fontColor(palette().onSurface).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-                        Text(this.fmtTime(task.createdAt) + ' · ' + task.imageCount + ' 张图片')
-                          .fontSize(12).fontColor(palette().onSurfaceVariant)
-                      }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-                      M3Chip({ label: task.hasXlsx ? '已导出' : '未导出', tone: task.hasXlsx ? 1 : 0 })
-                    }.width('100%')
                   }
-                })
+                }) {
+                  Row({ space: 10 }) {
+                    Text('📄').fontSize(20)
+                    Column({ space: 3 }) {
+                      Text(task.name).fontSize(15).fontColor(palette().onSurface).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                      Text(this.fmtTime(task.createdAt) + ' · ' + task.imageCount + ' 张图片')
+                        .fontSize(12).fontColor(palette().onSurfaceVariant)
+                    }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+                    M3Chip({ label: task.hasXlsx ? '已导出' : '未导出', tone: task.hasXlsx ? 1 : 0 })
+                  }.width('100%')
+                }
               }, (task: HistoryTaskMeta) => task.id + this.historyVer)
             }
           }

@@ -72,28 +72,27 @@ struct History {
                 onCardTap: (): void => {
                   const param: TaskRouteParam = { taskId: task.id };
                   router.pushUrl({ url: 'pages/TableEdit', params: param });
-                },
-                slotContent: (): void => {
-                  Row({ space: 12 }) {
-                    Text('📄').fontSize(24)
-                    Column({ space: 4 }) {
-                      Text(task.name).fontSize(15).fontWeight(FontWeight.Medium).fontColor(palette().onSurface)
-                        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-                      Text(this.fmtTime(task.createdAt) + ' · ' + task.imageCount + ' 张图片 · ' + task.sheetCount + ' 个表格')
-                        .fontSize(12).fontColor(palette().onSurfaceVariant)
-                    }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-                    Row({ space: 8 }) {
-                      M3Chip({ label: task.hasXlsx ? '已导出' : '未导出', tone: task.hasXlsx ? 1 : 0 })
-                      Text('🗑')
-                        .fontSize(16)
-                        .padding(8)
-                        .onClick(() => {
-                          this.confirmDelete(task);
-                        })
-                    }
-                  }.width('100%')
                 }
-              })
+              }) {
+                Row({ space: 12 }) {
+                  Text('📄').fontSize(24)
+                  Column({ space: 4 }) {
+                    Text(task.name).fontSize(15).fontWeight(FontWeight.Medium).fontColor(palette().onSurface)
+                      .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                    Text(this.fmtTime(task.createdAt) + ' · ' + task.imageCount + ' 张图片 · ' + task.sheetCount + ' 个表格')
+                      .fontSize(12).fontColor(palette().onSurfaceVariant)
+                  }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+                  Row({ space: 8 }) {
+                    M3Chip({ label: task.hasXlsx ? '已导出' : '未导出', tone: task.hasXlsx ? 1 : 0 })
+                    Text('🗑')
+                      .fontSize(16)
+                      .padding(8)
+                      .onClick(() => {
+                        this.confirmDelete(task);
+                      })
+                  }
+                }.width('100%')
+              }
             }
           }, (task: HistoryTaskMeta) => task.id + '-' + this.historyVer)
         }
