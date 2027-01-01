@@ -37,6 +37,7 @@ struct Recognize {
   @State running: boolean = true;
   @State warnings: string[] = [];
   private controller: PipelineController = new PipelineController();
+  private phases: string[] = ['读取图片', '图像预处理', '本地 OCR 识别', '表格结构还原'];
 
   aboutToAppear(): void {
     HistoryStore.init(getContext(this) as common.UIAbilityContext);
@@ -72,12 +73,17 @@ struct Recognize {
         (p: PipelineProgress): boolean => {
           this.currentPhase = p.phase;
           this.currentName = p.name;
-          this.overallPct = Math.round((p.current - 1) / p.total * 100);
+          // 总进度 = 已完成图数 + 当前图阶段进度（读取/预处理/OCR/还原 共 4 阶段）
+          const phaseIdx = this.phases.indexOf(p.phase);
+          const inImage = phaseIdx < 0 ? 0 : (phaseIdx + 1) / this.phases.length;
+          this.overallPct = Math.min(99, Math.round(((p.current - 1) + inImage) / Math.max(1, p.total) * 100));
           const idx = p.current - 1;
           if (idx >= 0 && idx < this.states.length) {
-            const s = this.states[idx];
+            const next = this.states.slice(); // 重新赋值以触发 UI 刷新
+            const s = next[idx];
             s.phase = p.phase;
             s.done = false;
+            this.states = next;
           }
           return true;
         },
@@ -85,15 +91,17 @@ struct Recognize {
       );
       this.overallPct = 100;
       const done: RunState[] = [];
-      for (const s of this.states) {
+      for (let i = 0; i < this.states.length; i++) {
+        const s = this.states[i];
         s.done = true;
+        s.failed = i < output.failed.length && output.failed[i];
+        s.phase = s.failed ? '处理失败' : '完成';
         done.push(s);
       }
       this.states = done;
       this.warnings = output.warnings;
       this.running = false;
-      // 保存缩略图路径到任务，供历史列表展示
-      this.goEdit(output.taskId, output.warnings);
+      this.goEdit(output.taskId);
     } catch (err) {
       this.running = false;
       const msg = err instanceof Error ? err.message : String(err);
@@ -107,32 +115,10 @@ struct Recognize {
     }
   }
 
-  goEdit(taskId: string, warnings: string[]): void {
-    let warnMsg = '';
-    if (warnings.length > 0) {
-      warnMsg = warnings[0].length > 60 ? warnings[0].substring(0, 60) : warnings[0];
-    }
+  /** 进入编辑页（警告已随任务持久化，由编辑页横幅展示） */
+  goEdit(taskId: string): void {
     const param: TaskRouteParam = { taskId: taskId };
     router.replaceUrl({ url: 'pages/TableEdit', params: param });
-  }
-
-  async loadThumb(uri: string): Promise<image.PixelMap | null> {
-    try {
-      const file = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
-      try {
-        const src = image.createImageSource(file.fd);
-        const pm = await src.createPixelMap({
-          desiredPixelFormat: image.PixelMapFormat.RGBA_8888,
-          desiredSize: { width: 120, height: 120 }
-        } as image.DecodingOptions);
-        await src.release();
-        return pm;
-      } finally {
-        await fileIo.close(file.fd);
-      }
-    } catch (e) {
-      return null;
-    }
   }
 
   build() {

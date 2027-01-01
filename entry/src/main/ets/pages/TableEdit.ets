@@ -15,24 +15,29 @@ import { PipelineController } from '../service/PipelineController';
 import { AppState } from '../common/AppState';
 import { EditOps } from '../core/table/EditOps';
 import { MultiImagePlanner } from '../core/table/MultiImagePlanner';
-import type { TableGrid, HistoryPayload, ExportMode, TaskRouteParam } from '../core/model/Types';
+import type { TableGrid, TableCell, HistoryPayload, ExportMode, TaskRouteParam } from '../core/model/Types';
 import { palette, M3TopBar, M3FilledButton, M3TextButton, M3Chip } from '../common/UiKit';
-
-interface RouterParam {
-  taskId: string;
-}
 
 interface UndoEntry {
   gridIndex: number;
   snapshot: string;
 }
 
-interface CellViewInfo {
+/** 渲染用单元格视图（绝对定位：合并块只渲染原点，覆盖格不渲染） */
+interface CellView {
+  key: string;
+  r: number;
+  c: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
   text: string;
   low: boolean;
-  spanR: number;
-  spanC: number;
+  header: boolean;
 }
+
+const ROW_HEIGHT: number = 42;
 
 @Entry
 @Component
@@ -53,6 +58,8 @@ struct TableEdit {
   @State exportName: string = '表格转换';
   @State lowConfCount: number = 0;
   @State busy: boolean = false;
+  @State warnings: string[] = [];
+  @State warnExpanded: boolean = false;
   private undoStack: UndoEntry[] = [];
   private redoStack: UndoEntry[] = [];
 
@@ -73,6 +80,7 @@ struct TableEdit {
     }
     this.grids = payload.grids;
     this.names = payload.names;
+    this.warnings = payload.warnings.slice();
     this.current = 0;
     this.undoStack = [];
     this.redoStack = [];
@@ -224,6 +232,7 @@ struct TableEdit {
       return;
     }
     payload.grids = this.grids;
+    payload.warnings = this.warnings.slice();
     await HistoryStore.updateTask(payload);
     AppState.bumpHistory();
   }
@@ -245,17 +254,56 @@ struct TableEdit {
     }
     this.busy = true;
     try {
-      const next = await PipelineController.reRecognizeSingle(src);
+      const page = await PipelineController.reRecognizeSingle(src);
       this.pushUndo();
-      this.applyGrid(this.current, next);
+      this.applyGrid(this.current, page.grid);
+      // 刷新该图的页面级警告
+      const kept = this.warnings.filter((w: string): boolean => !w.startsWith(this.gridName() + '：'));
+      for (const w of page.warnings) {
+        kept.push(this.gridName() + '：' + w);
+      }
+      this.warnings = kept;
       await this.persist();
-      ExportService.toast('已重新识别当前图片');
+      ExportService.toast(page.mode === 'empty' ? '未识别到文字，已保留空表，可手动编辑' : '已重新识别当前图片');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       ExportService.toast('重新识别失败：' + msg);
     } finally {
       this.busy = false;
     }
+  }
+
+  gridName(): string {
+    return this.current < this.names.length && this.names[this.current].length > 0 ? this.names[this.current] : '图片' + (this.current + 1);
+  }
+
+  /** 空表（识别失败/未识别到内容）→ 创建 3×3 空白表格供手动录入 */
+  seedBlank(): void {
+    this.pushUndo();
+    let g = this.grid();
+    for (let i = 0; i < 3; i++) {
+      g = EditOps.insertCol(g, g.colCount);
+    }
+    for (let i = 0; i < 3; i++) {
+      g = EditOps.insertRow(g, g.rowCount);
+    }
+    this.applyGrid(this.current, g);
+  }
+
+  /** 当前展示的警告 = 任务级警告 ∪ 当前网格警告（去重） */
+  allWarnings(): string[] {
+    const out: string[] = [];
+    for (const w of this.warnings) {
+      if (w.length > 0 && out.indexOf(w) < 0) {
+        out.push(w);
+      }
+    }
+    for (const w of this.grid().warnings) {
+      if (w.length > 0 && out.indexOf(w) < 0) {
+        out.push(w);
+      }
+    }
+    return out;
   }
 
   async doExport(): Promise<void> {
@@ -270,7 +318,7 @@ struct TableEdit {
         mode: modes[this.exportMode],
         baseName: this.exportName
       });
-      const result = await ExportService.exportWorkbooks(this.taskId, workbooks);
+      const result = await ExportService.exportWorkbooks(getContext(this) as common.Context, this.taskId, workbooks);
       this.showExport = false;
       let msg = '导出完成';
       if (result.savedUris.length > 0) {
@@ -306,12 +354,69 @@ struct TableEdit {
     return Math.max(64, Math.min(240, maxLen * 12 + 26));
   }
 
-  cellAt(g: TableGrid, r: number, c: number): CellViewInfo | null {
-    const cell = EditOps.coveringCell(g, r, c);
-    if (cell === null) {
-      return null;
+  colOffsets(g: TableGrid): number[] {
+    const offsets: number[] = [];
+    let x = 0;
+    for (let c = 0; c < g.colCount; c++) {
+      offsets.push(x);
+      x += this.colWidth(g, c);
     }
-    return { text: cell.text, low: cell.lowConfidence, spanR: cell.rowSpan, spanC: cell.colSpan };
+    return offsets;
+  }
+
+  gridWidth(g: TableGrid): number {
+    const offsets = this.colOffsets(g);
+    return g.colCount === 0 ? 0 : offsets[g.colCount - 1] + this.colWidth(g, g.colCount - 1);
+  }
+
+  /**
+   * 生成渲染视图：每个合并块只产生一个视图（原点位置、尺寸 = 跨度 × 行高/列宽），
+   * 被覆盖的格子不渲染；无内容的空白格仍渲染为可点选的空框。
+   */
+  cellViews(g: TableGrid): CellView[] {
+    const views: CellView[] = [];
+    if (g.rowCount <= 0 || g.colCount <= 0) {
+      return views;
+    }
+    const offsets = this.colOffsets(g);
+    const covered = new Set<string>();
+    for (const cell of g.cells) {
+      for (let rr = cell.row; rr < cell.row + cell.rowSpan; rr++) {
+        for (let cc = cell.col; cc < cell.col + cell.colSpan; cc++) {
+          if (rr !== cell.row || cc !== cell.col) {
+            covered.add(rr + ',' + cc);
+          }
+        }
+      }
+    }
+    for (let r = 0; r < g.rowCount; r++) {
+      for (let c = 0; c < g.colCount; c++) {
+        if (covered.has(r + ',' + c)) {
+          continue;
+        }
+        const cell = EditOps.coveringCell(g, r, c);
+        const spanR = cell !== null ? Math.max(1, Math.min(cell.rowSpan, g.rowCount - r)) : 1;
+        const spanC = cell !== null ? Math.max(1, Math.min(cell.colSpan, g.colCount - c)) : 1;
+        let w = 0;
+        for (let i = c; i < c + spanC && i < g.colCount; i++) {
+          w += this.colWidth(g, i);
+        }
+        const v: CellView = {
+          key: r + '-' + c,
+          r: r,
+          c: c,
+          x: offsets[c],
+          y: r * ROW_HEIGHT,
+          w: Math.max(1, w),
+          h: ROW_HEIGHT * spanR,
+          text: cell !== null ? cell.text : '',
+          low: cell !== null && cell.lowConfidence,
+          header: this.isHeaderRow(g, r)
+        };
+        views.push(v);
+      }
+    }
+    return views;
   }
 
   isHeaderRow(g: TableGrid, r: number): boolean {
@@ -397,28 +502,57 @@ struct TableEdit {
           .margin({ left: 16, right: 16 })
         }
 
-        // 表格主体
-        Scroll() {
-          Scroll() {
-            Column() {
-              ForEach(this.rowIndices(this.grid()), (r: number) => {
-                Row() {
-                  ForEach(this.colIndices(this.grid()), (c: number) => {
-                    this.renderCell(this.grid(), r, c)
-                  }, (c: number) => c + '-' + this.revision)
-                }
-              }, (r: number) => r + '-' + this.revision)
-            }
-            .padding(12)
+        // 识别警告（降级 / 无框还原 / 多表 / 低置信度 / 处理失败）
+        if (this.allWarnings().length > 0) {
+          Row({ space: 8 }) {
+            Text('ℹ').fontSize(14).fontColor(palette().primary)
+            Text(this.allWarnings().join('\n'))
+              .fontSize(12).fontColor(palette().onSurfaceVariant).layoutWeight(1)
+              .maxLines(this.warnExpanded ? 50 : 2)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+            M3TextButton({ label: this.warnExpanded ? '收起' : '全部', onPressed: (): void => {
+              this.warnExpanded = !this.warnExpanded;
+            } })
           }
-          .scrollable(ScrollDirection.Horizontal)
+          .padding({ left: 16, right: 8, top: 6, bottom: 6 })
+          .backgroundColor(palette().surfaceContainer)
+          .borderRadius(10)
+          .margin({ left: 16, right: 16, top: 4 })
+          .alignItems(VerticalAlign.Top)
+        }
+
+        // 表格主体（绝对定位网格：合并块以原点尺寸渲染，覆盖格留空）
+        if (this.grid().rowCount === 0 || this.grid().colCount === 0) {
+          Column({ space: 12 }) {
+            Text('未识别到表格内容').fontSize(16).fontWeight(FontWeight.Medium).fontColor(palette().onSurface)
+            Text('可以创建空白表格后手动录入，或返回重新拍摄更清晰的图片')
+              .fontSize(13).fontColor(palette().onSurfaceVariant).textAlign(TextAlign.Center)
+            M3FilledButton({ label: '创建空白表格', onPressed: (): void => this.seedBlank() })
+          }
+          .width('100%')
+          .layoutWeight(1)
+          .justifyContent(FlexAlign.Center)
+          .padding(24)
+        } else {
+          Scroll() {
+            Scroll() {
+              Stack({ alignContent: Alignment.TopStart }) {
+                ForEach(this.cellViews(this.grid()), (v: CellView) => {
+                  this.renderCellView(v)
+                }, (v: CellView) => v.key + '-' + this.revision)
+              }
+              .width(this.gridWidth(this.grid()) + 24)
+              .height(this.grid().rowCount * ROW_HEIGHT + 24)
+            }
+            .scrollable(ScrollDirection.Horizontal)
+            .scrollBar(BarState.Auto)
+            .width('100%')
+          }
+          .scrollable(ScrollDirection.Vertical)
           .scrollBar(BarState.Auto)
           .width('100%')
           .layoutWeight(1)
         }
-        .scrollable(ScrollDirection.Vertical)
-        .scrollBar(BarState.Auto)
-        .layoutWeight(1)
 
         // 底部操作
         Row({ space: 12 }) {
@@ -547,92 +681,37 @@ struct TableEdit {
   }
 
   @Builder
-  renderCell(g: TableGrid, r: number, c: number) {
+  renderCellView(v: CellView) {
     Column() {
-      Text(this.displayText(g, r, c))
-        .fontSize(this.isHeaderRow(g, r) ? 14 : 13)
-        .fontWeight(this.isHeaderRow(g, r) ? FontWeight.Bold : FontWeight.Normal)
+      Text(v.text)
+        .fontSize(v.header ? 14 : 13)
+        .fontWeight(v.header ? FontWeight.Bold : FontWeight.Normal)
         .fontColor(palette().onSurface)
-        .maxLines(2)
+        .maxLines(Math.max(1, Math.floor(v.h / 20)))
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .padding(6)
     }
     .justifyContent(FlexAlign.Center)
-    .width(this.cellWidthSpan(g, r, c))
-    .height(this.cellHeightSpan(g, r, c))
+    .width(v.w)
+    .height(v.h)
     .border({ width: 1, color: palette().outlineVariant })
-    .backgroundColor(this.cellBg(g, r, c))
+    .backgroundColor(this.cellBgFor(v.r, v.c, v.low, v.header))
+    .position({ x: v.x + 12, y: v.y + 12 })
     .onClick(() => {
-      this.tapCell(r, c);
+      this.tapCell(v.r, v.c);
     })
   }
 
-  displayText(g: TableGrid, r: number, c: number): string {
-    const cell = this.cellAt(g, r, c);
-    if (cell === null) {
-      return '';
-    }
-    // 仅合并块原点显示文本
-    const origin = EditOps.coveringCell(g, r, c);
-    if (origin !== null && (origin.row !== r || origin.col !== c)) {
-      return '';
-    }
-    return cell.text;
-  }
-
-  cellWidthSpan(g: TableGrid, r: number, c: number): number {
-    let w = 0;
-    for (let i = c; i < g.colCount; i++) {
-      w += this.colWidth(g, i);
-      if (this.isSpanOriginEnd(g, r, c, 'x', i)) {
-        break;
-      }
-    }
-    return Math.max(1, w);
-  }
-
-  cellHeightSpan(g: TableGrid, r: number, c: number): number {
-    return 42;
-  }
-
-  isSpanOriginEnd(g: TableGrid, r: number, c: number, axis: string, at: number): boolean {
-    const cell = EditOps.coveringCell(g, r, c);
-    if (cell === null) {
-      return true;
-    }
-    if (axis === 'x') {
-      return at === cell.col + cell.colSpan - 1;
-    }
-    return at === cell.row + cell.rowSpan - 1;
-  }
-
-  cellBg(g: TableGrid, r: number, c: number): string {
+  cellBgFor(r: number, c: number, low: boolean, header: boolean): string {
     if (this.inSelection(r, c)) {
       return palette().primaryContainer;
     }
-    const cell = EditOps.coveringCell(g, r, c);
-    if (cell !== null && cell.lowConfidence) {
+    if (low) {
       return palette().lowConfBg;
     }
-    if (this.isHeaderRow(g, r)) {
+    if (header) {
       return palette().surfaceVariant;
     }
     return palette().surface;
-  }
-
-  rowIndices(g: TableGrid): number[] {
-    const out: number[] = [];
-    for (let r = 0; r < g.rowCount; r++) {
-      out.push(r);
-    }
-    return out;
-  }
-
-  colIndices(g: TableGrid): number[] {
-    const out: number[] = [];
-    for (let c = 0; c < g.colCount; c++) {
-      out.push(c);
-    }
-    return out;
   }
 }

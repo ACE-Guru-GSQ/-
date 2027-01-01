@@ -127,16 +127,21 @@ export class MultiImagePlanner {
     return name;
   }
 
+  /** 去重并保持总长 ≤31（否则追加后缀会超出 Excel 限制） */
   private static uniqueName(name: string, used: string[]): string {
-    if (used.indexOf(name) < 0) {
+    const lowerUsed = used.map((u: string): string => u.toLowerCase());
+    if (lowerUsed.indexOf(name.toLowerCase()) < 0) {
       return name;
     }
     for (let i = 2; i < 1000; i++) {
-      const candidate = name + '_' + i;
-      if (used.indexOf(candidate) < 0) {
+      const suffix = '_' + i;
+      const base = name.length + suffix.length > 31 ? name.substring(0, 31 - suffix.length) : name;
+      const candidate = Geom.sanitizeSheetName(base) + suffix;
+      if (lowerUsed.indexOf(candidate.toLowerCase()) < 0) {
         return candidate;
       }
     }
-    return name + '_' + used.length;
+    const last = '_' + used.length;
+    return Geom.sanitizeSheetName(name.substring(0, 31 - last.length)) + last;
   }
 }

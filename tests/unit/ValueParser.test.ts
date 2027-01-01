@@ -73,3 +73,17 @@ test('1900 闰年缺陷处理', () => {
   // Excel 中 1900-03-01 = 61
   assert.equal(ValueParser.serialOf(1900, 3, 1), 61);
 });
+
+// ---- 最终审计补充：1900 日期系统与年月歧义 ----
+test('Excel 1900 日期系统：1900 年 1~2 月序列值修正', () => {
+  assert.equal(ValueParser.serialOf(1900, 1, 1), 1, 'Excel 序列 1 = 1900-01-01');
+  assert.equal(ValueParser.serialOf(1900, 2, 28), 59, 'Excel 序列 59 = 1900-02-28');
+  assert.equal(ValueParser.serialOf(1900, 3, 1), 61, 'Excel 跳过不存在的 1900-02-29');
+  assert.equal(ValueParser.serialOf(1900, 1, 5), 5);
+});
+
+test('"2024-01" 这类歧义写法不再被当作年月日期；"2024.1" 是合法小数', () => {
+  assert.deepEqual(ValueParser.parse('2024.1'), { kind: 'number', num: 2024.1, percent: false }, '小数优先于年月猜测');
+  assert.equal(ValueParser.parse('2024-01').kind, 'text');
+  assert.equal(ValueParser.parse('2024年1月').kind, 'date', '中文年月仍识别为日期');
+});

@@ -133,6 +133,10 @@ export interface HistoryPayload {
   degraded: boolean[];
   /** 每张图片在应用沙箱内的原图副本路径（供"重新识别"），无副本为 '' */
   sourcePaths: string[];
+  /** 每张图片的缩略图路径（删除任务时一并清理），无则为 '' */
+  thumbPaths: string[];
+  /** 识别阶段的整体警告（降级/失败原因），编辑页展示 */
+  warnings: string[];
   colWidths: number[][];
 }
 

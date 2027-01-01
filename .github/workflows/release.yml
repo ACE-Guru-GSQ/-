@@ -1,5 +1,6 @@
 # 正式发布流程：main 分支每次合并/推送后自动执行真实构建，
-# 构建与验证全部成功后才创建 Tag v1.0.0 与 GitHub Release（Published）。
+# 构建与验证全部成功后才创建 Tag vX.Y.Z 与 GitHub Release（Published）。
+# 版本号唯一来源：AppScope/app.json5 的 versionName（不在工作流中硬编码）。
 # - 与 PR CI 共用 scripts/ci_build_hap.sh，保证构建流程一致
 # - 防重复发布：Tag 已存在则跳过（不覆盖、不强制移动）
 # - 失败时不产生任何 Release（步骤顺序保证：构建验证 → sha256 → tag → release）
@@ -35,12 +36,29 @@ jobs:
           key: hos-clt-linux-x64-5.0.5.200
           save-always: true
 
-      - name: 防重复发布检查（Tag 已存在则跳过）
+      - name: 读取版本号（AppScope/app.json5 → 唯一来源）
+        id: ver
+        run: |
+          set -euo pipefail
+          VERSION=$(python3 - <<'EOF'
+          import json, re
+          text = open('AppScope/app.json5', encoding='utf-8').read()
+          text = re.sub(r'//.*$', '', text, flags=re.M)
+          version = json.loads(text)['app']['versionName']
+          assert re.fullmatch(r'\d+\.\d+\.\d+', version), '非法版本号: ' + version
+          print(version)
+          EOF
+          )
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "tag=v$VERSION" >> $GITHUB_OUTPUT
+          echo "发布版本: v$VERSION"
+
+      - name: 防重复发布检查（Tag 已存在则跳过，不覆盖、不移动旧 Tag）
         id: guard
         run: |
-          if git ls-remote --exit-code --tags origin "refs/tags/v1.0.0" 2>/dev/null; then
+          if git ls-remote --exit-code --tags origin "refs/tags/${{ steps.ver.outputs.tag }}" 2>/dev/null; then
             echo "release_needed=false" >> $GITHUB_OUTPUT
-            echo "Tag v1.0.0 已存在，跳过重复发布"
+            echo "Tag ${{ steps.ver.outputs.tag }} 已存在，跳过重复发布"
           else
             echo "release_needed=true" >> $GITHUB_OUTPUT
           fi
@@ -53,10 +71,12 @@ jobs:
         if: steps.guard.outputs.release_needed == 'true'
         run: |
           set -euo pipefail
+          VERSION="${{ steps.ver.outputs.version }}"
           HAP=$(find entry/build -name '*.hap' -size +0 | head -1)
+          test -n "$HAP"
           mkdir -p dist
-          cp "$HAP" "dist/offline-table-converter-v1.0.0-debug-unsigned.hap"
-          sha256sum "dist/offline-table-converter-v1.0.0-debug-unsigned.hap" > "dist/offline-table-converter-v1.0.0-debug-unsigned.hap.sha256"
+          cp "$HAP" "dist/offline-table-converter-v${VERSION}-debug-unsigned.hap"
+          sha256sum "dist/offline-table-converter-v${VERSION}-debug-unsigned.hap" > "dist/offline-table-converter-v${VERSION}-debug-unsigned.hap.sha256"
           cat dist/*.sha256
 
       - name: 生成 Release 说明
@@ -64,8 +84,9 @@ jobs:
         run: |
           set -euo pipefail
           COMMIT=$(git rev-parse HEAD)
+          VERSION="${{ steps.ver.outputs.version }}"
           cat > dist/RELEASE_BODY.md <<EOF
-          # 离线表格转换器 v1.0.0
+          # 离线表格转换器 v${VERSION}
 
           HarmonyOS 原生应用：把相册中的表格图片完全离线地转换为可编辑的 Excel 文件。
 
@@ -75,12 +96,13 @@ jobs:
           | 目标平台 | HarmonyOS NEXT（API 12，compatibleSdkVersion 5.0.0(12)） |
           | 构建工具链 | commandline-tools-linux-x64 5.0.5.200（官方包，SDK 内嵌，SHA256 逐字节校验通过） |
           | 构建命令 | \`hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon\` |
-          | 产物 | offline-table-converter-v1.0.0-debug-unsigned.hap（附 SHA256 校验文件） |
+          | 产物 | offline-table-converter-v${VERSION}-debug-unsigned.hap（附 SHA256 校验文件） |
           | 签名状态 | **未签名（debug 构建）** —— 安装到真机需在 DevEco Studio 中配置调试签名；本包不是生产签名包 |
 
           ## 质量验证
-          - 核心算法测试 33/33 通过（Node 真实执行）
+          - 核心算法与集成测试全部通过（Node 真实执行，详见仓库 docs/FINAL_AUDIT_REPORT.md 测试报告）
           - XLSX 独立交叉验证（zipfile/xml.etree/openpyxl）通过
+          - 设备层 TypeScript 严格静态类型检查通过（不替代 ArkTS 编译；本 Release 由 ArkTS 真实编译产生）
           - 构建前一致性与离线审计校验通过（零权限 requestPermissions=[]、零第三方运行时依赖、无网络 API）
           - HAP 容器验证：ZIP CRC 全量校验通过，含 module.json 与资源清单
 
@@ -90,19 +112,20 @@ jobs:
           - 系统端侧 OCR 首初始化行为在个别 ROM 上需真机确认
 
           ## 使用
-          1. 下载 HAP 与 SHA256 文件，校验：\`sha256sum -c offline-table-converter-v1.0.0-debug-unsigned.hap.sha256\`
+          1. 下载 HAP 与 SHA256 文件，校验：\`sha256sum -c offline-table-converter-v${VERSION}-debug-unsigned.hap.sha256\`
           2. DevEco Studio 打开源码（本仓库 main 分支），配置调试签名后构建签名包安装；
              或用 hdc 安装本未签名包到官方模拟器验证功能。
           EOF
 
-      - name: 创建 Tag v1.0.0
+      - name: 创建 Tag（版本来自 app.json5，唯一且不覆盖）
         if: steps.guard.outputs.release_needed == 'true'
         run: |
           set -euo pipefail
+          TAG="${{ steps.ver.outputs.tag }}"
           git config user.name "OITX Builder"
           git config user.email "oitx-builder@users.noreply.github.com"
-          git tag -a v1.0.0 -m "离线表格转换器 v1.0.0（未签名 debug 构建）$(git rev-parse HEAD)"
-          git push origin v1.0.0
+          git tag -a "$TAG" -m "离线表格转换器 $TAG（未签名 debug 构建）$(git rev-parse HEAD)"
+          git push origin "$TAG"
 
       - name: 发布 GitHub Release（Published，非 Draft）
         if: steps.guard.outputs.release_needed == 'true'
@@ -110,18 +133,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create v1.0.0 \
-            --title "离线表格转换器 v1.0.0" \
+          TAG="${{ steps.ver.outputs.tag }}"
+          VERSION="${{ steps.ver.outputs.version }}"
+          gh release create "$TAG" \
+            --title "离线表格转换器 $TAG" \
             --notes-file dist/RELEASE_BODY.md \
-            dist/offline-table-converter-v1.0.0-debug-unsigned.hap \
-            dist/offline-table-converter-v1.0.0-debug-unsigned.hap.sha256
+            "dist/offline-table-converter-v${VERSION}-debug-unsigned.hap" \
+            "dist/offline-table-converter-v${VERSION}-debug-unsigned.hap.sha256"
 
       - name: 发布结果确认
         if: steps.guard.outputs.release_needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v1.0.0 --json tagName,isDraft,url,assets | tee release-final.json
+          gh release view "${{ steps.ver.outputs.tag }}" --json tagName,isDraft,url,assets | tee release-final.json
           python3 - <<'EOF'
           import json
           d = json.load(open('release-final.json'))

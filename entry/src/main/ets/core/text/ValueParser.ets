@@ -116,7 +116,8 @@ export class ValueParser {
       return serial;
     }
 
-    const mYm = s.match(/^(\d{4})[-\/.年]\s*(\d{1,2})月?$/);
+    // 仅中文「YYYY年M月」视为年月；"2024.1"/"2024-01" 这类写法与版本号、区间写法歧义，按文本处理
+    const mYm = s.match(/^(\d{4})年\s*(\d{1,2})月$/);
     if (mYm) {
       return ValueParser.serialOf(Number(mYm[1]), Number(mYm[2]), 1);
     }
@@ -173,9 +174,10 @@ export class ValueParser {
       return null;
     }
     const serial = Math.round((ms - ValueParser.EXCEL_EPOCH_MS) / 86400000);
-    // Excel 1900 闰年缺陷：serial < 60 区间（1900-01-01 ~ 1900-02-28）偏移 1
-    if (serial < 60) {
-      return serial + 1;
+    // Excel 1900 日期系统的闰年缺陷：1900-01-01 ~ 1900-02-28 的序列值比真实天数小 1
+    // （Excel 把不存在的 1900-02-29 记为 60，1900-03-01 为 61）。
+    if (serial >= 2 && serial <= 60) {
+      return serial - 1;
     }
     return serial;
   }

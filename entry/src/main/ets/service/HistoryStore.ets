@@ -1,19 +1,29 @@
 /**
  * 本地历史存储：全部数据保存在应用沙箱（filesDir），不联网、不外传。
  *
- * 目录布局：
- *   filesDir/history/<taskId>/meta.json      任务元信息
- *   filesDir/history/<taskId>/table.json     表格网格数据
- *   filesDir/history/<taskId>/thumb.png?     缩略图
- *   filesDir/history/index.json              索引（HistoryTaskMeta 列表）
- *   filesDir/export/*.xlsx                   导出的 Excel 副本
+ * 目录布局（每个任务目录自包含，删除任务即整体清理）：
+ *   filesDir/history/<taskId>/meta.json            任务元信息
+ *   filesDir/history/<taskId>/table.json           表格网格数据
+ *   filesDir/history/<taskId>/thumbs/<n>.png       各图缩略图
+ *   filesDir/history/<taskId>/sources/<n>.jpg      各图原图副本（供"重新识别"）
+ *   filesDir/history/index.json                    索引（HistoryTaskMeta 列表）
+ *   filesDir/export/*.xlsx                         导出的 Excel 副本
+ *
+ * 兼容 v1.0.0：旧版缩略图/原图位于 history/thumbs、history/sources（绝对路径记录在数据中），
+ * 删除任务时按记录一并清理。
+ *
+ * 安全：所有按 ID 访问的路径都先通过 HistoryCodec.isValidTaskId（UUID）校验，杜绝路径穿越；
+ * 读取的 JSON 一律经 HistoryCodec 校验修复，损坏数据不会进入编辑界面。
  */
-import { preferences } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
 import { fileIo } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
 import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { HistoryCodec } from '../core/history/HistoryCodec';
 import type { HistoryPayload, HistoryTaskMeta, TableGrid } from '../core/model/Types';
+
+const READ_WRITE: number = fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC;
 
 export class HistoryStore {
   private static context: common.UIAbilityContext | null = null;
@@ -37,34 +47,34 @@ export class HistoryStore {
     return HistoryStore.ctx().filesDir + '/export';
   }
 
-  private static async ensureDir(path: string): Promise<void> {
+  /** 任务目录；ID 非法返回 null（调用方必须处理） */
+  static taskDir(id: string): string | null {
+    if (!HistoryCodec.isValidTaskId(id)) {
+      return null;
+    }
+    return HistoryStore.historyDir() + '/' + id;
+  }
+
+  private static mustTaskDir(id: string): string {
+    const dir = HistoryStore.taskDir(id);
+    if (dir === null) {
+      throw new Error('非法的任务 ID');
+    }
+    return dir;
+  }
+
+  private static ensureDir(path: string): void {
     try {
       if (!fileIo.accessSync(path)) {
         fileIo.mkdirSync(path);
       }
     } catch (e) {
-      fileIo.mkdirSync(path);
-    }
-  }
-
-  private static async readText(path: string): Promise<string> {
-    const file = await fileIo.open(path, fileIo.OpenMode.READ_ONLY);
-    try {
-      const stat = await fileIo.stat(file.fd);
-      const ab = new ArrayBuffer(stat.size);
-      await fileIo.read(file.fd, ab);
-      return String.fromCharCode(...new Uint8Array(ab)); // 大文件场景不适用，仅元数据
-    } finally {
-      await fileIo.close(file.fd);
-    }
-  }
-
-  private static async writeText(path: string, text: string): Promise<void> {
-    const file = await fileIo.open(path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-    try {
-      await fileIo.write(file.fd, text);
-    } finally {
-      await fileIo.close(file.fd);
+      try {
+        fileIo.mkdirSync(path);
+      } catch (e2) {
+        const err = e2 as BusinessError;
+        throw new Error('创建目录失败：' + path + '（' + err.message + '）');
+      }
     }
   }
 
@@ -79,30 +89,24 @@ export class HistoryStore {
     return encoder.encodeInto(text);
   }
 
-  private static async readJson<T>(path: string): Promise<T | null> {
+  private static async readBytes(path: string): Promise<Uint8Array | null> {
     try {
       const file = await fileIo.open(path, fileIo.OpenMode.READ_ONLY);
-      let data: Uint8Array;
       try {
         const stat = await fileIo.stat(file.fd);
         const ab = new ArrayBuffer(stat.size);
         await fileIo.read(file.fd, ab);
-        data = new Uint8Array(ab);
+        return new Uint8Array(ab);
       } finally {
         await fileIo.close(file.fd);
       }
-      return JSON.parse(HistoryStore.utf8Decode(data)) as T;
     } catch (e) {
       return null;
     }
   }
 
-  private static async writeJson(path: string, value: Object): Promise<void> {
-    await HistoryStore.writeTextBytes(path, HistoryStore.utf8Encode(JSON.stringify(value)));
-  }
-
-  private static async writeTextBytes(path: string, bytes: Uint8Array): Promise<void> {
-    const file = await fileIo.open(path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+  private static async writeBytes(path: string, bytes: Uint8Array): Promise<void> {
+    const file = await fileIo.open(path, READ_WRITE);
     try {
       const ab = bytes.buffer as ArrayBuffer;
       await fileIo.write(file.fd, ab, { offset: 0, length: bytes.length });
@@ -111,32 +115,67 @@ export class HistoryStore {
     }
   }
 
+  private static async writeJson(path: string, text: string): Promise<void> {
+    await HistoryStore.writeBytes(path, HistoryStore.utf8Encode(text));
+  }
+
+  /** 删除文件或目录（目录递归）；失败不抛出，返回是否成功 */
+  private static removeQuietly(path: string): boolean {
+    try {
+      if (fileIo.accessSync(path)) {
+        fileIo.rmdirSync(path);
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   // ------------------------------------------------------------------
   // 索引
   // ------------------------------------------------------------------
 
   private static async loadIndex(): Promise<HistoryTaskMeta[]> {
-    const meta = await HistoryStore.readJson<HistoryTaskMeta[]>(HistoryStore.historyDir() + '/index.json');
-    return meta ?? [];
+    const bytes = await HistoryStore.readBytes(HistoryStore.historyDir() + '/index.json');
+    if (bytes === null) {
+      return [];
+    }
+    return HistoryCodec.parseIndex(HistoryStore.utf8Decode(bytes));
   }
 
   private static async saveIndex(list: HistoryTaskMeta[]): Promise<void> {
-    await HistoryStore.ensureDir(HistoryStore.historyDir());
-    await HistoryStore.writeJson(HistoryStore.historyDir() + '/index.json', list as Object);
+    HistoryStore.ensureDir(HistoryStore.historyDir());
+    await HistoryStore.writeJson(HistoryStore.historyDir() + '/index.json', HistoryCodec.serializeIndex(list));
   }
 
   // ------------------------------------------------------------------
-  // 任务
+  // 任务（两阶段：beginTask → 逐图写入附属文件 → completeTask；中途失败 discardTask）
   // ------------------------------------------------------------------
 
-  /** 创建新任务（识别完成后调用） */
-  static async createTask(context: common.UIAbilityContext, names: string[], grids: TableGrid[], degraded: boolean[], sourcePaths: string[]): Promise<string> {
+  /** 开始一个新任务：分配 UUID 并创建任务目录 */
+  static async beginTask(context: common.UIAbilityContext): Promise<string> {
     HistoryStore.init(context);
     const id = util.generateRandomUUID(true);
-    await HistoryStore.ensureDir(HistoryStore.historyDir() + '/' + id);
+    HistoryStore.ensureDir(HistoryStore.historyDir());
+    HistoryStore.ensureDir(HistoryStore.historyDir() + '/' + id);
+    return id;
+  }
+
+  /** 识别完成后写入元信息、表格与索引 */
+  static async completeTask(
+    id: string,
+    names: string[],
+    grids: TableGrid[],
+    degraded: boolean[],
+    sourcePaths: string[],
+    thumbPaths: string[],
+    warnings: string[]
+  ): Promise<void> {
+    const dir = HistoryStore.mustTaskDir(id);
+    HistoryStore.ensureDir(dir);
     const meta: HistoryTaskMeta = {
       id: id,
-      name: names.length > 0 ? names[0] : '未命名任务',
+      name: names.length > 0 && names[0].length > 0 ? names[0] : '未命名任务',
       createdAt: Date.now(),
       imageCount: names.length,
       sheetCount: grids.length,
@@ -148,14 +187,58 @@ export class HistoryStore {
       names: names,
       degraded: degraded,
       sourcePaths: sourcePaths,
+      thumbPaths: thumbPaths,
+      warnings: warnings,
       colWidths: []
     };
-    await HistoryStore.writeJson(HistoryStore.historyDir() + '/' + id + '/meta.json', meta as Object);
-    await HistoryStore.writeJson(HistoryStore.historyDir() + '/' + id + '/table.json', payload as Object);
+    await HistoryStore.writeJson(dir + '/meta.json', JSON.stringify(meta));
+    await HistoryStore.writeJson(dir + '/table.json', HistoryCodec.serialize(payload));
     const index = await HistoryStore.loadIndex();
     index.unshift(meta);
     await HistoryStore.saveIndex(index);
-    return id;
+  }
+
+  /** 放弃未完成的任务（取消/失败）：整体删除任务目录 */
+  static async discardTask(id: string): Promise<void> {
+    const dir = HistoryStore.taskDir(id);
+    if (dir !== null) {
+      HistoryStore.removeQuietly(dir);
+    }
+  }
+
+  /** 启动时清理：不在索引中的任务目录（上次运行中途退出遗留） */
+  static async sweepOrphans(): Promise<number> {
+    const root = HistoryStore.historyDir();
+    try {
+      if (!fileIo.accessSync(root)) {
+        return 0;
+      }
+    } catch (e) {
+      return 0;
+    }
+    const index = await HistoryStore.loadIndex();
+    const known: string[] = [];
+    for (const m of index) {
+      known.push(m.id);
+    }
+    let removed = 0;
+    let names: string[] = [];
+    try {
+      names = await fileIo.listFile(root);
+    } catch (e) {
+      return 0;
+    }
+    for (const name of names) {
+      if (name === 'index.json' || name === 'thumbs' || name === 'sources') {
+        continue; // 旧版共享目录与索引文件不在此处理
+      }
+      if (HistoryCodec.isValidTaskId(name) && known.indexOf(name) < 0) {
+        if (HistoryStore.removeQuietly(root + '/' + name)) {
+          removed++;
+        }
+      }
+    }
+    return removed;
   }
 
   static async listTasks(): Promise<HistoryTaskMeta[]> {
@@ -163,44 +246,67 @@ export class HistoryStore {
   }
 
   static async loadTask(id: string): Promise<HistoryPayload | null> {
-    return HistoryStore.readJson<HistoryPayload>(HistoryStore.historyDir() + '/' + id + '/table.json');
+    const dir = HistoryStore.taskDir(id);
+    if (dir === null) {
+      return null;
+    }
+    const bytes = await HistoryStore.readBytes(dir + '/table.json');
+    if (bytes === null) {
+      return null;
+    }
+    return HistoryCodec.deserialize(HistoryStore.utf8Decode(bytes));
   }
 
   /** 保存编辑后的表格 */
   static async updateTask(payload: HistoryPayload): Promise<void> {
-    const dir = HistoryStore.historyDir() + '/' + payload.meta.id;
-    await HistoryStore.ensureDir(dir);
+    const dir = HistoryStore.mustTaskDir(payload.meta.id);
+    HistoryStore.ensureDir(dir);
     payload.meta.sheetCount = payload.grids.length;
-    await HistoryStore.writeJson(dir + '/table.json', payload as Object);
-    await HistoryStore.writeJson(dir + '/meta.json', payload.meta as Object);
+    await HistoryStore.writeJson(dir + '/table.json', HistoryCodec.serialize(payload));
+    await HistoryStore.writeJson(dir + '/meta.json', JSON.stringify(payload.meta));
     const index = await HistoryStore.loadIndex();
+    let found = false;
     for (let i = 0; i < index.length; i++) {
       if (index[i].id === payload.meta.id) {
         index[i] = payload.meta;
+        found = true;
       }
+    }
+    if (!found) {
+      index.unshift(payload.meta);
     }
     await HistoryStore.saveIndex(index);
   }
 
   static async deleteTask(id: string): Promise<void> {
-    const dir = HistoryStore.historyDir() + '/' + id;
-    try {
-      fileIo.rmdirSync(dir);
-    } catch (e) {
-      // 目录不存在可忽略
+    const dir = HistoryStore.taskDir(id);
+    if (dir === null) {
+      return;
     }
+    // 先读取附属文件记录（含旧版共享目录中的文件），再整体删除任务目录
+    const payload = await HistoryStore.loadTask(id);
+    if (payload !== null) {
+      const legacyRoot = HistoryStore.historyDir() + '/';
+      for (const p of payload.thumbPaths) {
+        if (p.length > 0 && p.startsWith(legacyRoot + 'thumbs/')) {
+          HistoryStore.removeQuietly(p);
+        }
+      }
+      for (const p of payload.sourcePaths) {
+        if (p.length > 0 && p.startsWith(legacyRoot + 'sources/')) {
+          HistoryStore.removeQuietly(p);
+        }
+      }
+    }
+    HistoryStore.removeQuietly(dir);
     const index = await HistoryStore.loadIndex();
     const next = index.filter(m => m.id !== id);
     await HistoryStore.saveIndex(next);
   }
 
   static async clearAll(): Promise<void> {
-    try {
-      fileIo.rmdirSync(HistoryStore.historyDir());
-    } catch (e) {
-      // 忽略
-    }
-    await HistoryStore.ensureDir(HistoryStore.historyDir());
+    HistoryStore.removeQuietly(HistoryStore.historyDir());
+    HistoryStore.ensureDir(HistoryStore.historyDir());
     await HistoryStore.saveIndex([]);
   }
 
@@ -208,36 +314,32 @@ export class HistoryStore {
   // 缩略图 / 原图 / 导出副本
   // ------------------------------------------------------------------
 
-  static async saveThumb(context: common.UIAbilityContext, pm: image.PixelMap): Promise<string> {
-    HistoryStore.init(context);
-    const id = util.generateRandomUUID(true);
-    const path = HistoryStore.historyDir() + '/thumbs/' + id + '.png';
-    await HistoryStore.ensureDir(HistoryStore.historyDir() + '/thumbs');
+  /** 缩略图写入任务目录 thumbs/<index>.png */
+  static async saveThumb(taskId: string, pm: image.PixelMap, index: number): Promise<string> {
+    const dir = HistoryStore.mustTaskDir(taskId) + '/thumbs';
+    HistoryStore.ensureDir(dir);
+    const path = dir + '/' + index + '.png';
     const packer = image.createImagePacker();
     const opts: image.PackingOption = { format: 'image/png', quality: 80 };
     const ab = await packer.packToData(pm, opts);
-    await HistoryStore.writeTextBytes(path, new Uint8Array(ab));
+    await HistoryStore.writeBytes(path, new Uint8Array(ab));
     return path;
   }
 
-  static async saveSource(context: common.UIAbilityContext, bytes: Uint8Array): Promise<string> {
-    HistoryStore.init(context);
-    const id = util.generateRandomUUID(true);
-    const path = HistoryStore.historyDir() + '/sources/' + id + '.jpg';
-    await HistoryStore.ensureDir(HistoryStore.historyDir() + '/sources');
-    await HistoryStore.writeTextBytes(path, bytes);
+  /** 原图副本写入任务目录 sources/<index>.jpg（保留原始字节，不重编码） */
+  static async saveSource(taskId: string, bytes: Uint8Array, index: number): Promise<string> {
+    const dir = HistoryStore.mustTaskDir(taskId) + '/sources';
+    HistoryStore.ensureDir(dir);
+    const path = dir + '/' + index + '.img';
+    await HistoryStore.writeBytes(path, bytes);
     return path;
-  }
-
-  static taskDir(id: string): string {
-    return HistoryStore.historyDir() + '/' + id;
   }
 
   /** 保存导出副本到应用沙箱（历史任务重新打开用） */
   static async saveExportCopy(taskId: string, fileName: string, bytes: Uint8Array): Promise<string> {
-    await HistoryStore.ensureDir(HistoryStore.exportDir());
+    HistoryStore.ensureDir(HistoryStore.exportDir());
     const path = HistoryStore.exportDir() + '/' + fileName;
-    await HistoryStore.writeTextBytes(path, bytes);
+    await HistoryStore.writeBytes(path, bytes);
     const index = await HistoryStore.loadIndex();
     for (const m of index) {
       if (m.id === taskId) {
@@ -261,32 +363,47 @@ export class HistoryStore {
   }
 
   static async readExportFile(fileName: string): Promise<Uint8Array> {
-    const path = HistoryStore.exportDir() + '/' + fileName;
-    const file = await fileIo.open(path, fileIo.OpenMode.READ_ONLY);
-    try {
-      const stat = await fileIo.stat(file.fd);
-      const ab = new ArrayBuffer(stat.size);
-      await fileIo.read(file.fd, ab);
-      return new Uint8Array(ab);
-    } finally {
-      await fileIo.close(file.fd);
+    if (fileName.indexOf('/') >= 0 || fileName.indexOf('\\') >= 0 || !fileName.endsWith('.xlsx')) {
+      throw new Error('非法的文件名');
     }
+    const bytes = await HistoryStore.readBytes(HistoryStore.exportDir() + '/' + fileName);
+    if (bytes === null) {
+      throw new Error('文件不存在');
+    }
+    return bytes;
   }
 
   static async deleteExportFile(fileName: string): Promise<void> {
+    if (fileName.indexOf('/') >= 0 || fileName.indexOf('\\') >= 0 || !fileName.endsWith('.xlsx')) {
+      return;
+    }
     try {
       await fileIo.unlink(HistoryStore.exportDir() + '/' + fileName);
     } catch (e) {
-      // 忽略
+      // 文件不存在可忽略
     }
   }
 
+  /** 清理全部原图副本以释放空间（保留表格与缩略图） */
   static async clearTemp(): Promise<void> {
-    try {
-      fileIo.rmdirSync(HistoryStore.historyDir() + '/sources');
-    } catch (e) {
-      // 忽略
+    const root = HistoryStore.historyDir();
+    // 旧版共享目录
+    HistoryStore.removeQuietly(root + '/sources');
+    const index = await HistoryStore.loadIndex();
+    for (const m of index) {
+      const dir = HistoryStore.taskDir(m.id);
+      if (dir === null) {
+        continue;
+      }
+      const payload = await HistoryStore.loadTask(m.id);
+      if (payload !== null && payload.sourcePaths.some(p => p.length > 0)) {
+        for (let i = 0; i < payload.sourcePaths.length; i++) {
+          payload.sourcePaths[i] = '';
+        }
+        await HistoryStore.writeJson(dir + '/table.json', HistoryCodec.serialize(payload));
+      }
+      HistoryStore.removeQuietly(dir + '/sources');
     }
-    await HistoryStore.ensureDir(HistoryStore.historyDir());
+    HistoryStore.ensureDir(root);
   }
 }

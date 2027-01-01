@@ -28,6 +28,14 @@ struct Index {
   aboutToAppear(): void {
     HistoryStore.init(getContext(this) as common.UIAbilityContext);
     this.refreshRecent();
+    // 清理上次运行中途退出遗留的孤立任务目录
+    HistoryStore.sweepOrphans().catch(() => {
+    });
+  }
+
+  /** 从子页面返回时刷新"最近转换" */
+  onPageShow(): void {
+    this.refreshRecent();
   }
 
   refreshRecent(): void {

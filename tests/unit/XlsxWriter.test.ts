@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { crc32, zipReadDirectory, zipReadEntry } from '../.core/xlsx/ZipWriter.ts';
 import { XlsxWriter } from '../.core/xlsx/XlsxWriter.ts';
 import type { SheetCell, WorkbookSpec, WorksheetSpec } from '../.core/model/Types.ts';
@@ -65,9 +66,12 @@ test('XLSX 包结构与内容', () => {
   assert.ok(sheet1.includes('<v>9800.5</v>'));
   // 百分比样式引用（s="5"）
   assert.ok(sheet1.includes('s="5"'));
-  // 合并单元格（网格合并 + 标题行合并；数据行从标题/表头之后起算 → 第 3 数据行 = 工作表第 5 行）
+  // 行布局：第 1 行标题、第 2 行表头（rows[0]）、第 3 行起数据；不得出现多余空行
+  assert.ok(sheet1.includes('<row r="2">'), '表头应位于第 2 行');
+  assert.ok(!/<row r="2">\s*<\/row>/.test(sheet1), '表头行不得为空白');
+  // 合并单元格：网格合并（rows[2] → 第 4 行）+ 标题行合并
   assert.ok(sheet1.includes('<mergeCells count="2">'));
-  assert.ok(sheet1.includes('A5:B5'));
+  assert.ok(sheet1.includes('A4:B4'));
   assert.ok(sheet1.includes('A1:D1'));
 
   const styles = new TextDecoder().decode(zipReadEntry(bytes, dir.find(d => d.name === 'xl/styles.xml')));
@@ -108,4 +112,35 @@ test('写出文件供独立 Python 验证器交叉校验', () => {
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, 'basic.xlsx'), bytes);
   assert.ok(fs.existsSync(path.join(outDir, 'basic.xlsx')));
+});
+
+// ---- 最终审计补充：OOXML 结构合规 ----
+test('styles.xml 元素顺序符合 ECMA-376 且不引用缺失的 theme', () => {
+  const wb: WorkbookSpec = { fileName: 'basic.xlsx', sheets: [spec()], warnings: [] };
+  const bytes = XlsxWriter.buildWorkbook(wb);
+  const dir = zipReadDirectory(bytes);
+  const styles = new TextDecoder().decode(zipReadEntry(bytes, dir.find(d => d.name === 'xl/styles.xml')));
+  const order = ['<numFmts', '<fonts', '<fills', '<borders', '<cellStyleXfs', '<cellXfs', '<cellStyles'];
+  let last = -1;
+  for (const tag of order) {
+    const idx = styles.indexOf(tag);
+    assert.ok(idx > last, `${tag} 必须按规范顺序出现`);
+    last = idx;
+  }
+  assert.ok(!styles.includes('theme='), '未打包 theme1.xml 时不得引用 theme 颜色');
+});
+
+test('无标题时表头位于第 1 行且合并区域与 openpyxl 读出的一致', () => {
+  const s1 = spec();
+  const noTitle: WorksheetSpec = { name: '无标题', title: '', hasHeader: true, rows: s1.rows, merges: s1.merges, colCount: s1.colCount };
+  const bytes = XlsxWriter.buildWorkbook({ fileName: 'notitle.xlsx', sheets: [noTitle], warnings: [] });
+  const dir = zipReadDirectory(bytes);
+  const sheet1 = new TextDecoder().decode(zipReadEntry(bytes, dir.find(d => d.name === 'xl/worksheets/sheet1.xml')));
+  assert.ok(sheet1.includes('<row r="1"><c r="A1" s="1"'), '表头应在第 1 行');
+  assert.ok(sheet1.includes('A3:B3'), 'rows[2] → 第 3 行');
+  const file = path.join(process.cwd(), 'tests/out/notitle.xlsx');
+  fs.writeFileSync(file, bytes);
+  const py = spawnSync('python3', ['-I', 'scripts/verify_xlsx.py', '--dump-merges', file], { encoding: 'utf8' });
+  assert.equal(py.status, 0, py.stderr);
+  assert.deepEqual(JSON.parse(py.stdout)['无标题'], ['A3:B3']);
 });

@@ -10,6 +10,7 @@
  *
  * 目标兼容 Microsoft Excel 与 WPS Office。
  */
+import { Geom } from '../util/Geom';
 import type { SheetCell, WorkbookSpec, WorksheetSpec } from '../model/Types';
 import type { ZipEntry } from './ZipTypes';
 import { zipStore } from './ZipWriter';
@@ -18,7 +19,7 @@ import { Utf8 } from '../util/Utf8';
 export class XlsxWriter {
   /** 生成一个 .xlsx 文件的字节流 */
   static buildWorkbook(wb: WorkbookSpec): Uint8Array {
-    const sheets = wb.sheets.length > 0 ? wb.sheets : XlsxWriter.emptySheet();
+    const sheets = XlsxWriter.validSheetNames(wb.sheets.length > 0 ? wb.sheets : XlsxWriter.emptySheet());
     const entries: ZipEntry[] = [];
 
     // ---- [Content_Types].xml ----
@@ -109,16 +110,13 @@ export class XlsxWriter {
 
   private static sheetXml(ws: WorksheetSpec): string {
     const colCount = Math.max(1, ws.colCount, ws.rows.length > 0 ? ws.rows[0].length : 1);
-    // 行布局：标题行（可选）→ 表头行（可选）→ 数据
-    let rowIndex = 1;
-    const titleRowIndex = ws.title.length > 0 ? 1 : 0;
-    const headerRowIndex = (ws.title.length > 0 ? 2 : 1) * (ws.hasHeader ? 1 : 0);
-    const dataStart = 1 + (ws.title.length > 0 ? 1 : 0) + (ws.hasHeader ? 1 : 0);
-    rowIndex = dataStart;
+    // 行布局：标题行（可选）→ rows[0]（hasHeader 时为表头行）→ 其余数据行。
+    // 表头就是 rows[0]，不再额外预留空行（历史缺陷：每张表导出后多出一行空白）。
+    const dataStart = 1 + (ws.title.length > 0 ? 1 : 0);
 
     let s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
     s += '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
-    s += '<sheetViews><sheetView workbookViewId="0"><pane ySplit="0" topLeftCell="A1" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
+    s += '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
     s += '<sheetFormatPr defaultRowHeight="18" baseColWidth="10"/>';
 
     // 列宽
@@ -134,7 +132,7 @@ export class XlsxWriter {
 
     if (ws.title.length > 0) {
       s += '<row r="1" ht="24" customHeight="1">';
-      s += '<c r="A1" s="6" t="inlineStr"><is><t xml:space="preserve">' + XlsxWriter.esc(ws.title) + '</t></is></c>';
+      s += '<c r="A1" s="6" t="inlineStr"><is><t xml:space="preserve">' + XlsxWriter.esc(XlsxWriter.clip(ws.title)) + '</t></is></c>';
       s += '</row>';
     }
 
@@ -176,19 +174,28 @@ export class XlsxWriter {
     return s;
   }
 
+  /** Excel 单元格文本上限（UTF-16 代码单元） */
+  private static readonly MAX_CELL_TEXT: number = 32767;
+
+  private static clip(text: string): string {
+    return text.length > XlsxWriter.MAX_CELL_TEXT ? text.substring(0, XlsxWriter.MAX_CELL_TEXT) : text;
+  }
+
   private static cellXml(cell: SheetCell, ref: string, isHeader: boolean): string {
-    const text = cell.text;
+    const text = XlsxWriter.clip(cell.text);
     if (isHeader) {
       if (text.length === 0) {
         return '<c r="' + ref + '" s="1"/>';
       }
       return '<c r="' + ref + '" s="1" t="inlineStr"><is><t xml:space="preserve">' + XlsxWriter.esc(text) + '</t></is></c>';
     }
-    if (cell.kind === 'number') {
+    // 非有限数值（NaN/Infinity）不是合法的 OOXML 数值，退回为文本以保持文件可打开
+    const finite = Number.isFinite(cell.num);
+    if (cell.kind === 'number' && finite) {
       const styleId = cell.percent ? 5 : 3;
       return '<c r="' + ref + '" s="' + styleId + '"><v>' + XlsxWriter.numStr(cell.num) + '</v></c>';
     }
-    if (cell.kind === 'date') {
+    if (cell.kind === 'date' && finite) {
       return '<c r="' + ref + '" s="4"><v>' + XlsxWriter.numStr(cell.num) + '</v></c>';
     }
     if (text.length === 0) {
@@ -204,8 +211,13 @@ export class XlsxWriter {
   private static stylesXml(): string {
     let x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
     x += '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
+    // ECMA-376 规定的元素顺序：numFmts → fonts → fills → borders → cellStyleXfs → cellXfs → cellStyles
+    x += '<numFmts count="2">';
+    x += '<numFmt numFmtId="164" formatCode="yyyy-mm-dd"/>';
+    x += '<numFmt numFmtId="165" formatCode="0.00%"/>';
+    x += '</numFmts>';
     x += '<fonts count="3">';
-    x += '<font><sz val="11"/><color theme="1"/><name val="Calibri"/><family val="2"/></font>';
+    x += '<font><sz val="11"/><color rgb="FF000000"/><name val="Calibri"/><family val="2"/></font>';
     x += '<font><b/><sz val="11"/><color rgb="FF1F1F1F"/><name val="Calibri"/><family val="2"/></font>';
     x += '<font><b/><sz val="14"/><color rgb="FF0B57D0"/><name val="Calibri"/><family val="2"/></font>';
     x += '</fonts>';
@@ -234,10 +246,6 @@ export class XlsxWriter {
     // 6 标题：蓝色加粗大字
     x += '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>';
     x += '</cellXfs>';
-    x += '<numFmts count="2">';
-    x += '<numFmt numFmtId="164" formatCode="yyyy-mm-dd"/>';
-    x += '<numFmt numFmtId="165" formatCode="0.00%"/>';
-    x += '</numFmts>';
     x += '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>';
     x += '</styleSheet>';
     return x;
@@ -246,6 +254,29 @@ export class XlsxWriter {
   // ------------------------------------------------------------------
   // 工具
   // ------------------------------------------------------------------
+
+  /** 最后一道防线：写出前保证工作表名合法且唯一（即使调用方未清洗） */
+  private static validSheetNames(sheets: WorksheetSpec[]): WorksheetSpec[] {
+    const used: string[] = []; // 小写比较：Excel 工作表名不区分大小写
+    const out: WorksheetSpec[] = [];
+    for (const ws of sheets) {
+      let name = Geom.sanitizeSheetName(ws.name);
+      if (used.indexOf(name.toLowerCase()) >= 0) {
+        let i = 2;
+        while (used.indexOf((name.substring(0, 31 - ('_' + i).length) + '_' + i).toLowerCase()) >= 0 && i < 1000) {
+          i++;
+        }
+        const suffix = '_' + i;
+        name = name.substring(0, 31 - suffix.length) + suffix;
+      }
+      used.push(name.toLowerCase());
+      const copy: WorksheetSpec = {
+        name: name, title: ws.title, hasHeader: ws.hasHeader, rows: ws.rows, merges: ws.merges, colCount: ws.colCount
+      };
+      out.push(copy);
+    }
+    return out;
+  }
 
   private static emptySheet(): WorksheetSpec[] {
     const emptyCell: SheetCell = { text: '', kind: 'text', num: 0, percent: false, conf: 1, lowConfidence: false };
@@ -290,19 +321,12 @@ export class XlsxWriter {
       maxLens.push(6);
     }
     // 表头与数据计入列宽
-    const startRow = ws.hasHeader ? 0 : 0;
-    for (let r = startRow; r < ws.rows.length; r++) {
+    for (let r = 0; r < ws.rows.length; r++) {
       for (let c = 0; c < ws.rows[r].length && c < colCount; c++) {
         const len = XlsxWriter.visualWidth(ws.rows[r][c].text);
         if (len > maxLens[c]) {
           maxLens[c] = len;
         }
-      }
-    }
-    if (ws.title.length > 0) {
-      const len = XlsxWriter.visualWidth(ws.title);
-      if (len > maxLens[0]) {
-        maxLens[0] = Math.min(maxLens[0], len); // 标题会合并，不撑宽首列
       }
     }
     const widths: number[] = [];

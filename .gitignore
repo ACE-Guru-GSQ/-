@@ -27,6 +27,7 @@ signingConfig/
 
 # 测试生成物
 tests/.core/
+tests/.arkts/
 tests/out/
 
 # 系统文件
