@@ -56,7 +56,9 @@ python3 scripts/verify_xlsx.py tests/out/*.xlsx   # 独立验证生成的 XLSX
 
 ## 构建与安装
 
-使用 DevEco Studio（5.0+，API 12 / HarmonyOS NEXT）：
+**云端构建已验证**：GitHub Actions 每次提交真实执行 `hvigorw assembleHap` 并上传 HAP（见 Actions 与 [Release v1.0.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.0.0)）。
+
+本地构建使用 DevEco Studio（5.0+，API 12 / HarmonyOS NEXT）：
 
 1. `File → Open` 打开本仓库根目录
 2. 等待 hvigor 同步（本工程零第三方依赖，无需额外下载包）
