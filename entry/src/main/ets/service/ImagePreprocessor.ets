@@ -375,7 +375,7 @@ export class ImagePreprocessor {
   static async encodeJpeg(pm: image.PixelMap, quality: number): Promise<Uint8Array> {
     const packer = image.createImagePacker();
     const opts: image.PackingOption = { format: 'image/jpeg', quality: quality };
-    const ab = await packer.pack(pm, opts);
+    const ab = await packer.packToData(pm, opts);
     return new Uint8Array(ab);
   }
 }

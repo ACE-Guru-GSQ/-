@@ -215,7 +215,7 @@ export class HistoryStore {
     await HistoryStore.ensureDir(HistoryStore.historyDir() + '/thumbs');
     const packer = image.createImagePacker();
     const opts: image.PackingOption = { format: 'image/png', quality: 80 };
-    const ab = await packer.pack(pm, opts);
+    const ab = await packer.packToData(pm, opts);
     await HistoryStore.writeTextBytes(path, new Uint8Array(ab));
     return path;
   }
