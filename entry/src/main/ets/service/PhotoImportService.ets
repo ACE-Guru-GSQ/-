@@ -41,7 +41,7 @@ export class PhotoImportService {
         }
         offset += readLen;
       }
-      return new Uint8Array(ab.subarray(0, offset));
+      return new Uint8Array(ab.slice(0, offset));
     } finally {
       await fileIo.close(file.fd);
     }

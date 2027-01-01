@@ -9,6 +9,7 @@ import type { ImportedPhoto } from '../service/PhotoImportService';
 import { CameraImportService } from '../service/CameraImportService';
 import { HistoryStore } from '../service/HistoryStore';
 import { ExportService } from '../service/ExportService';
+import type { HistoryTaskMeta, TaskRouteParam } from '../core/model/Types';
 import { AppState } from '../common/AppState';
 import { palette, M3FilledButton, M3TonalButton, M3Card, M3Chip } from '../common/UiKit';
 
@@ -117,7 +118,7 @@ struct Index {
                 .fontColor(palette().onSurfaceVariant)
               M3FilledButton({
                 label: this.picking ? '处理中…' : '选择图片',
-                enabled: !this.picking,
+                isEnabled: !this.picking,
                 onPressed: (): void => {
                   this.pick(30);
                 }
@@ -198,7 +199,7 @@ struct Index {
                 M3Card({
                   paddingV: 14,
                   onCardTap: (): void => {
-                    const param: Record<string, string> = { taskId: task.id };
+                    const param: TaskRouteParam = { taskId: task.id };
                     router.pushUrl({ url: 'pages/TableEdit', params: param });
                   },
                   slotContent: (): void => {

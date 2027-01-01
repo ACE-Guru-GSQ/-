@@ -9,6 +9,7 @@ import { fileUri } from '@kit.CoreFileKit';
 import { Want } from '@kit.AbilityKit';
 import { HistoryStore } from '../service/HistoryStore';
 import { palette, M3TopBar, M3Card, M3Empty } from '../common/UiKit';
+import { promptAction } from '@kit.ArkUI';
 
 interface FileItem {
   name: string;
@@ -79,8 +80,8 @@ struct Files {
         { text: '取消', color: palette().primary },
         { text: '删除', color: palette().error }
       ]
-    }).then((index: number) => {
-      if (index === 1) {
+    }).then((result: promptAction.ShowDialogSuccessResponse) => {
+      if (result.index === 1) {
         HistoryStore.deleteExportFile(fileName).then(() => {
           this.refresh();
           promptAction.showToast({ message: '已删除' });

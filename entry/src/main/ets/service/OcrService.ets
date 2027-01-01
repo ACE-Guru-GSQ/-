@@ -110,7 +110,7 @@ export class OcrService {
     const visionInfo: textRecognition.VisionInfo = { pixelMap: pm };
     let dataObj: Record<string, Object> | null;
     try {
-      const data: textRecognition.TextData = await textRecognition.recognizeText(visionInfo);
+      const data: textRecognition.TextRecognitionResult = await textRecognition.recognizeText(visionInfo);
       dataObj = toRecord(data);
     } catch (e) {
       hilog.error(0x0100, TAG, '系统文字识别调用失败');

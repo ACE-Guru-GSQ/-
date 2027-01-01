@@ -6,7 +6,8 @@ import { common } from '@kit.AbilityKit';
 import { HistoryStore } from '../service/HistoryStore';
 import { AppTheme } from '../common/Theme';
 import type { SeedOption } from '../common/Theme';
-import { palette } from '../common/UiKit';
+import { palette, M3TopBar } from '../common/UiKit';
+import { promptAction } from '@kit.ArkUI';
 
 @Entry
 @Component
@@ -35,8 +36,8 @@ struct Settings {
         { text: '取消', color: palette().primary },
         { text: '清除', color: palette().error }
       ]
-    }).then((index: number) => {
-      if (index === 1) {
+    }).then((result: promptAction.ShowDialogSuccessResponse) => {
+      if (result.index === 1) {
         HistoryStore.clearAll().then(() => {
           promptAction.showToast({ message: '历史记录已清除' });
         });
@@ -80,7 +81,7 @@ struct Settings {
                 .onClick(() => {
                   this.setSeed(s.key);
                 })
-            }, (s) => s.key)
+            }, (s: SeedOption) => s.key)
           }
         }
         .width('100%')

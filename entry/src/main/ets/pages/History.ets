@@ -8,6 +8,7 @@ import { HistoryStore } from '../service/HistoryStore';
 import { AppState } from '../common/AppState';
 import type { HistoryTaskMeta } from '../core/model/Types';
 import { palette, M3TopBar, M3Card, M3Chip, M3Empty } from '../common/UiKit';
+import type { TaskRouteParam } from '../core/model/Types';
 
 @Entry
 @Component
@@ -46,8 +47,8 @@ struct History {
         { text: '取消', color: palette().primary },
         { text: '删除', color: palette().error }
       ]
-    }).then((index: number) => {
-      if (index === 1) {
+    }).then((result: promptAction.ShowDialogSuccessResponse) => {
+      if (result.index === 1) {
         HistoryStore.deleteTask(task.id).then(() => {
           this.refresh();
           AppState.bumpHistory();
@@ -69,7 +70,7 @@ struct History {
               M3Card({
                 paddingV: 14,
                 onCardTap: (): void => {
-                  const param: Record<string, string> = { taskId: task.id };
+                  const param: TaskRouteParam = { taskId: task.id };
                   router.pushUrl({ url: 'pages/TableEdit', params: param });
                 },
                 slotContent: (): void => {

@@ -3,7 +3,7 @@
  * 全程本地执行；支持取消、逐图进度回调、单图失败不阻断批次。
  */
 import { common } from '@kit.AbilityKit';
-import type { TableGrid } from '../core/model/Types';
+import type { TableGrid, TableCell, OcrPageResult, TextItem } from '../core/model/Types';
 import { TableStructureEngine } from '../core/table/TableStructureEngine';
 import { PhotoImportService } from './PhotoImportService';
 import type { ImportedPhoto } from './PhotoImportService';
@@ -168,11 +168,11 @@ export class PipelineController {
       maxCol = Math.max(maxCol, g.colCount);
       totalRows += g.rowCount;
     }
-    const cells = [];
+    const cells: TableCell[] = [];
     let rowOffset = 0;
     for (const g of pageGrids) {
       for (const c of g.cells) {
-        const nc = {
+        const nc: TableCell = {
           row: c.row + rowOffset, col: c.col, rowSpan: c.rowSpan, colSpan: c.colSpan,
           text: c.text, conf: c.conf, lowConfidence: c.lowConfidence
         };
@@ -199,10 +199,13 @@ export class PipelineController {
   }
 
   /** 降级：OCR 无坐标 → 每行一条文本，单列网格（诚实降级，不编造列结构） */
-  static degradedToGrids(ocr: { items: { text: string; box: { x0: number; y0: number; x1: number; y1: number }; conf: number }[] }, pageWidth: number, pageHeight: number): TableGrid[] {    const sorted = ocr.items.slice().sort((a, b) => a.box.y0 - b.box.y0);
-    const cells = [];
+  static degradedToGrids(ocr: OcrPageResult, pageWidth: number, pageHeight: number): TableGrid[] {
+    void pageWidth;
+    void pageHeight;
+    const sorted = ocr.items.slice().sort((a: TextItem, b: TextItem): number => a.box.y0 - b.box.y0);
+    const cells: TableCell[] = [];
     for (let i = 0; i < sorted.length; i++) {
-      const c = {
+      const c: TableCell = {
         row: i, col: 0, rowSpan: 1, colSpan: 1,
         text: sorted[i].text, conf: sorted[i].conf,
         lowConfidence: sorted[i].conf < 0.75
@@ -239,4 +242,4 @@ export class PipelineController {
     }
     return PipelineController.mergePageGrids(pageGrids);
   }
-}}
+}

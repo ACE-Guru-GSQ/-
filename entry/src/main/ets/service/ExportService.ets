@@ -4,8 +4,8 @@
  *  2) 同时在应用沙箱保留副本，供"本地文件"页管理。
  * 全程本地文件操作，不联网。
  */
-import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { fileIo } from '@kit.CoreFileKit';
+import { picker } from '@kit.CoreFileKit';
 import { promptAction } from '@kit.ArkUI';
 import type { WorkbookSpec } from '../core/model/Types';
 import { XlsxWriter } from '../core/xlsx/XlsxWriter';
@@ -36,11 +36,11 @@ export class ExportService {
       }
       // 用户选择位置（DocumentViewPicker，无存储权限要求）
       try {
-        const picker = new photoAccessHelper.DocumentViewPicker();
-        const opts: photoAccessHelper.DocumentSaveOptions = {
+        const docPicker = new picker.DocumentViewPicker();
+        const opts: picker.DocumentSaveOptions = {
           newFileNames: [wb.fileName]
         };
-        const uris: string[] = await picker.save(opts);
+        const uris: string[] = await docPicker.save(opts);
         if (uris && uris.length > 0) {
           await ExportService.writeToUri(uris[0], bytes);
           result.savedUris.push(uris[0]);

@@ -10,10 +10,14 @@ export function palette(): Palette {
   return AppTheme.palette();
 }
 
+@Builder
+function emptyBuilder() {
+}
+
 @Component
 export struct M3FilledButton {
   @Prop label: string = '';
-  @Prop enabled: boolean = true;
+  @Prop isEnabled: boolean = true;
   @State pressed: boolean = false;
   onPressed: () => void = () => {};
 
@@ -21,13 +25,13 @@ export struct M3FilledButton {
     Text(this.label)
       .fontSize(16)
       .fontWeight(FontWeight.Medium)
-      .fontColor(this.enabled ? palette().onPrimary : palette().onSurfaceVariant)
+      .fontColor(this.isEnabled ? palette().onPrimary : palette().onSurfaceVariant)
       .textAlign(TextAlign.Center)
       .maxLines(1)
       .padding({ left: 24, right: 24, top: 13, bottom: 13 })
       .borderRadius(100)
-      .backgroundColor(this.enabled ? (this.pressed ? palette().primary : palette().primary) : palette().surfaceVariant)
-      .opacity(this.pressed && this.enabled ? 0.88 : 1)
+      .backgroundColor(this.isEnabled ? palette().primary : palette().surfaceVariant)
+      .opacity(this.pressed && this.isEnabled ? 0.88 : 1)
       .scale({ x: this.pressed ? 0.98 : 1, y: this.pressed ? 0.98 : 1 })
       .animation({ duration: 130, curve: Curve.EaseOut })
       .onTouch((event: TouchEvent) => {
@@ -35,7 +39,7 @@ export struct M3FilledButton {
           this.pressed = true;
         } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
           this.pressed = false;
-          if (event.type === TouchType.Up && this.enabled) {
+          if (event.type === TouchType.Up && this.isEnabled) {
             this.onPressed();
           }
         }
@@ -47,7 +51,7 @@ export struct M3FilledButton {
 @Component
 export struct M3TonalButton {
   @Prop label: string = '';
-  @Prop enabled: boolean = true;
+  @Prop isEnabled: boolean = true;
   @State pressed: boolean = false;
   onPressed: () => void = () => {};
 
@@ -55,10 +59,10 @@ export struct M3TonalButton {
     Text(this.label)
       .fontSize(15)
       .fontWeight(FontWeight.Medium)
-      .fontColor(this.enabled ? palette().onSecondaryContainer : palette().onSurfaceVariant)
+      .fontColor(this.isEnabled ? palette().onSecondaryContainer : palette().onSurfaceVariant)
       .padding({ left: 20, right: 20, top: 11, bottom: 11 })
       .borderRadius(100)
-      .backgroundColor(this.enabled ? palette().secondaryContainer : palette().surfaceVariant)
+      .backgroundColor(this.isEnabled ? palette().secondaryContainer : palette().surfaceVariant)
       .opacity(this.pressed ? 0.9 : 1)
       .scale({ x: this.pressed ? 0.98 : 1, y: this.pressed ? 0.98 : 1 })
       .animation({ duration: 130, curve: Curve.EaseOut })
@@ -67,7 +71,7 @@ export struct M3TonalButton {
           this.pressed = true;
         } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
           this.pressed = false;
-          if (event.type === TouchType.Up && this.enabled) {
+          if (event.type === TouchType.Up && this.isEnabled) {
             this.onPressed();
           }
         }
@@ -106,7 +110,7 @@ export struct M3TextButton {
 export struct M3Card {
   @Prop selected: boolean = false;
   @Prop paddingV: number = 16;
-  slotContent: () => void = () => {};
+  @BuilderParam slotContent: () => void = emptyBuilder;
   onCardTap: () => void = () => {};
   @State pressed: boolean = false;
 
@@ -139,7 +143,7 @@ export struct M3Card {
 export struct M3TopBar {
   @Prop title: string = '';
   @Prop showBack: boolean = true;
-  actions: () => void = () => {};
+  @BuilderParam actions: () => void = emptyBuilder;
   onBack: () => void = () => {
     routerBack();
   };

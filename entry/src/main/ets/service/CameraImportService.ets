@@ -11,9 +11,8 @@ export class CameraImportService {
     const profile: cameraPicker.PickerProfile = {
       cameraPosition: camera.CameraPosition.CAMERA_POSITION_BACK
     };
-    const result: cameraPicker.PickerResult = await cameraPicker.pick(
-      context, [camera.PickerMediaType.PHOTO], profile
-    );
+    const mediaTypes: cameraPicker.PickerMediaType[] = [cameraPicker.PickerMediaType.PHOTO];
+    const result: cameraPicker.PickerResult = await cameraPicker.pick(context, mediaTypes, profile);
     if (result.resultCode === 0 && result.resultUri && result.resultUri.length > 0) {
       return result.resultUri;
     }

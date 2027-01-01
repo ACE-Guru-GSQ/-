@@ -9,7 +9,7 @@
  *   filesDir/export/*.xlsx                   导出的 Excel 副本
  */
 import { preferences } from '@kit.ArkData';
-import { util } from '@kit.ArkData';
+import { util } from '@kit.ArkTS';
 import { fileIo } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
 import { common } from '@kit.AbilityKit';
@@ -214,7 +214,8 @@ export class HistoryStore {
     const path = HistoryStore.historyDir() + '/thumbs/' + id + '.png';
     await HistoryStore.ensureDir(HistoryStore.historyDir() + '/thumbs');
     const packer = new image.ImagePacker();
-    const ab = await packer.pack(pm, { format: 'image/png', quality: 80 } as image.PackingOptions);
+    const opts: image.PackingOption = { format: 'image/png', quality: 80 };
+    const ab = await packer.pack(pm, opts);
     await HistoryStore.writeTextBytes(path, new Uint8Array(ab));
     return path;
   }

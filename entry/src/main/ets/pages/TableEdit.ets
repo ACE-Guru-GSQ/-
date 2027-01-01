@@ -15,7 +15,7 @@ import { PipelineController } from '../service/PipelineController';
 import { AppState } from '../common/AppState';
 import { EditOps } from '../core/table/EditOps';
 import { MultiImagePlanner } from '../core/table/MultiImagePlanner';
-import type { TableGrid, HistoryPayload, ExportMode } from '../core/model/Types';
+import type { TableGrid, HistoryPayload, ExportMode, TaskRouteParam } from '../core/model/Types';
 import { palette, M3TopBar, M3FilledButton, M3TextButton, M3Chip } from '../common/UiKit';
 
 interface RouterParam {
@@ -25,6 +25,13 @@ interface RouterParam {
 interface UndoEntry {
   gridIndex: number;
   snapshot: string;
+}
+
+interface CellViewInfo {
+  text: string;
+  low: boolean;
+  spanR: number;
+  spanC: number;
 }
 
 @Entry
@@ -51,7 +58,7 @@ struct TableEdit {
 
   aboutToAppear(): void {
     HistoryStore.init(getContext(this) as common.UIAbilityContext);
-    const param = router.getParams() as RouterParam | undefined;
+    const param = router.getParams() as TaskRouteParam | undefined;
     if (param && param.taskId) {
       this.taskId = param.taskId;
       this.load();
@@ -118,6 +125,9 @@ struct TableEdit {
       return;
     }
     const entry = this.undoStack.pop();
+    if (entry === undefined) {
+      return;
+    }
     this.redoStack.push({ gridIndex: entry.gridIndex, snapshot: JSON.stringify(this.grids[entry.gridIndex]) });
     const restored = JSON.parse(entry.snapshot) as TableGrid;
     this.applyGrid(entry.gridIndex, restored);
@@ -130,6 +140,9 @@ struct TableEdit {
       return;
     }
     const entry = this.redoStack.pop();
+    if (entry === undefined) {
+      return;
+    }
     this.undoStack.push({ gridIndex: entry.gridIndex, snapshot: JSON.stringify(this.grids[entry.gridIndex]) });
     const restored = JSON.parse(entry.snapshot) as TableGrid;
     this.applyGrid(entry.gridIndex, restored);
@@ -293,7 +306,7 @@ struct TableEdit {
     return Math.max(64, Math.min(240, maxLen * 12 + 26));
   }
 
-  cellAt(g: TableGrid, r: number, c: number): { text: string; low: boolean; spanR: number; spanC: number } | null {
+  cellAt(g: TableGrid, r: number, c: number): CellViewInfo | null {
     const cell = EditOps.coveringCell(g, r, c);
     if (cell === null) {
       return null;
@@ -418,7 +431,7 @@ struct TableEdit {
           Blank()
           M3FilledButton({
             label: this.busy ? '导出中…' : '导出 Excel',
-            enabled: !this.busy,
+            isEnabled: !this.busy,
             onPressed: (): void => {
               this.showExport = true;
             }
@@ -495,7 +508,7 @@ struct TableEdit {
                 this.showExport = false;
               } })
               Blank()
-              M3FilledButton({ label: this.busy ? '导出中…' : '开始导出', enabled: !this.busy, onPressed: (): void => this.doExport() })
+              M3FilledButton({ label: this.busy ? '导出中…' : '开始导出', isEnabled: !this.busy, onPressed: (): void => this.doExport() })
             }.width('100%')
           }
           .padding(22)

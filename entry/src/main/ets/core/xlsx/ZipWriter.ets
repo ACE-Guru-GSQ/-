@@ -9,6 +9,7 @@
  * 同时避免引入任何第三方压缩库 —— 与"完全离线、零依赖"原则一致。
  */
 import type { ZipEntry } from './ZipTypes';
+import { Utf8 } from '../util/Utf8';
 
 const LOCAL_SIG = 0x04034B50;
 const CENTRAL_SIG = 0x02014B50;
@@ -71,7 +72,6 @@ function concat(parts: Uint8Array[]): Uint8Array {
 
 /** 生成 ZIP 文件字节（所有文件名必须为 ASCII） */
 export function zipStore(entries: ZipEntry[]): Uint8Array {
-  const encoder = new TextEncoder();
   const now = new Date();
   const dt = dosDateTime(now);
   const body: Uint8Array[] = [];
@@ -79,7 +79,7 @@ export function zipStore(entries: ZipEntry[]): Uint8Array {
   let offset = 0;
 
   for (const entry of entries) {
-    const nameBytes = encoder.encode(entry.name);
+    const nameBytes = Utf8.encode(entry.name);
     const data = entry.data;
     const crc = crc32(data);
 
@@ -125,7 +125,7 @@ export function zipStore(entries: ZipEntry[]): Uint8Array {
     offset += 30 + nameBytes.length + data.length;
   }
 
-  const centralSize = central.reduce((sum, p) => sum + p.length, 0);
+  const centralSize = central.reduce((sum: number, p: Uint8Array): number => sum + p.length, 0);
   const eocd = new Uint8Array(22);
   const ev = new DataView(eocd.buffer);
   ev.setUint32(0, EOCD_SIG, true);
@@ -176,7 +176,7 @@ export function zipReadDirectory(bytes: Uint8Array): ZipEntryInfo[] {
     const size = ev.getUint32(pos + 24, true);
     const localOffset = ev.getUint32(pos + 42, true);
     const nameBytes = bytes.slice(pos + 46, pos + 46 + nameLen);
-    const name = new TextDecoder().decode(nameBytes);
+    const name = Utf8.decode(nameBytes);
     const info: ZipEntryInfo = { name: name, offset: localOffset, size: size };
     out.push(info);
     pos += 46 + nameLen + extraLen + commentLen;

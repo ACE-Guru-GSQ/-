@@ -10,6 +10,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { PipelineController } from '../service/PipelineController';
 import type { PipelineProgress, PipelineOutput } from '../service/PipelineController';
 import type { ImportedPhoto } from '../service/PhotoImportService';
+import type { TaskRouteParam } from '../core/model/Types';
 import { HistoryStore } from '../service/HistoryStore';
 import { palette, M3TopBar, M3FilledButton, M3TextButton, M3Chip } from '../common/UiKit';
 
@@ -111,7 +112,7 @@ struct Recognize {
     if (warnings.length > 0) {
       warnMsg = warnings[0].length > 60 ? warnings[0].substring(0, 60) : warnings[0];
     }
-    const param: Record<string, string> = { taskId: taskId };
+    const param: TaskRouteParam = { taskId: taskId };
     router.replaceUrl({ url: 'pages/TableEdit', params: param });
   }
 

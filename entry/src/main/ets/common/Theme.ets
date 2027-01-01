@@ -91,8 +91,9 @@ export class AppTheme {
       AppTheme.setDark(true);
     } else {
       appCtx.setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
-      const cfg = appCtx.getConfiguration();
-      AppTheme.setDark(cfg.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+      const ctx = context as common.UIAbilityContext;
+      const cfg = ctx.config;
+      AppTheme.setDark(cfg !== undefined && cfg.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
     }
   }
 

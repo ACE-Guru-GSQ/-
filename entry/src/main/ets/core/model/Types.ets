@@ -135,3 +135,13 @@ export interface HistoryPayload {
   sourcePaths: string[];
   colWidths: number[][];
 }
+
+/** 页面路由参数：打开指定历史任务的编辑页 */
+export interface TaskRouteParam {
+  taskId: string;
+}
+
+/** 页面路由参数：携带待识别图片 URI 列表 */
+export interface UrisRouteParam {
+  uris: string[];
+}
