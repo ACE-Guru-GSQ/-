@@ -11,6 +11,7 @@ import { promptAction } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { HistoryStore } from '../service/HistoryStore';
 import { ExportService } from '../service/ExportService';
+import { PipelineController } from '../service/PipelineController';
 import { AppState } from '../common/AppState';
 import { EditOps } from '../core/table/EditOps';
 import { MultiImagePlanner } from '../core/table/MultiImagePlanner';
@@ -214,6 +215,36 @@ struct TableEdit {
     AppState.bumpHistory();
   }
 
+  /** 重新识别当前图片（基于任务内原图副本） */
+  async reRecognize(): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    const payload = await HistoryStore.loadTask(this.taskId);
+    if (payload === null) {
+      ExportService.toast('任务数据读取失败');
+      return;
+    }
+    const src = payload.sourcePaths && payload.sourcePaths.length > this.current ? payload.sourcePaths[this.current] : '';
+    if (src === undefined || src.length === 0) {
+      ExportService.toast('该图片没有本地原图副本，无法重新识别');
+      return;
+    }
+    this.busy = true;
+    try {
+      const next = await PipelineController.reRecognizeSingle(src);
+      this.pushUndo();
+      this.applyGrid(this.current, next);
+      await this.persist();
+      ExportService.toast('已重新识别当前图片');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      ExportService.toast('重新识别失败：' + msg);
+    } finally {
+      this.busy = false;
+    }
+  }
+
   async doExport(): Promise<void> {
     if (this.busy) {
       return;
@@ -380,6 +411,9 @@ struct TableEdit {
         Row({ space: 12 }) {
           M3TextButton({ label: '重新保存', onPressed: (): void => {
             this.persist().then(() => ExportService.toast('已保存到历史记录'));
+          } })
+          M3TextButton({ label: '重新识别', onPressed: (): void => {
+            this.reRecognize();
           } })
           Blank()
           M3FilledButton({

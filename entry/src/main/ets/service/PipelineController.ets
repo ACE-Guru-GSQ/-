@@ -49,6 +49,7 @@ export class PipelineController {
     const names: string[] = [];
     const thumbnails: string[] = [];
     const degraded: boolean[] = [];
+    const sourcePaths: string[] = [];
     const warnings: string[] = [];
 
     for (let i = 0; i < photos.length; i++) {
@@ -100,6 +101,7 @@ export class PipelineController {
 
         // 缩略图与原图存档
         let thumbPath = '';
+        let sourcePath = '';
         try {
           const thumb = await ImagePreprocessor.makeThumbnail(pre.pixelMap, 240);
           thumbPath = await HistoryStore.saveThumb(context, thumb);
@@ -112,10 +114,11 @@ export class PipelineController {
 
         // 保存原图副本（供"重新识别"）
         try {
-          await HistoryStore.saveSource(context, bytes);
+          sourcePath = await HistoryStore.saveSource(context, bytes);
         } catch (e) {
           // 存档失败不阻断
         }
+        sourcePaths.push(sourcePath);
       } catch (err) {
         if (controller.cancelled || (err instanceof Error && err.message === '已取消')) {
           throw new Error('已取消');
@@ -131,11 +134,12 @@ export class PipelineController {
         names.push(photo.name);
         thumbnails.push('');
         degraded.push(false);
+        sourcePaths.push('');
       }
     }
 
     onProgress({ current: photos.length, total: photos.length, phase: '保存历史记录', name: '' });
-    const taskId = await HistoryStore.createTask(context, names, grids, degraded);
+    const taskId = await HistoryStore.createTask(context, names, grids, degraded, sourcePaths);
     const output: PipelineOutput = {
       taskId: taskId,
       grids: grids,
@@ -148,8 +152,7 @@ export class PipelineController {
   }
 
   /** 一张图内多个网格 → 垂直堆叠为一个编辑网格（保留原结构，不强行对齐列） */
-  static mergePageGrids(pageGrids: TableGrid[]): TableGrid {
-    if (pageGrids.length === 0) {
+  static mergePageGrids(pageGrids: TableGrid[]): TableGrid {    if (pageGrids.length === 0) {
       const g: TableGrid = {
         rowCount: 0, colCount: 0, cells: [], hasHeader: false, title: '', mode: 'flow', warnings: []
       };
@@ -196,8 +199,7 @@ export class PipelineController {
   }
 
   /** 降级：OCR 无坐标 → 每行一条文本，单列网格（诚实降级，不编造列结构） */
-  static degradedToGrids(ocr: { items: { text: string; box: { x0: number; y0: number; x1: number; y1: number }; conf: number }[] }, pageWidth: number, pageHeight: number): TableGrid[] {
-    const sorted = ocr.items.slice().sort((a, b) => a.box.y0 - b.box.y0);
+  static degradedToGrids(ocr: { items: { text: string; box: { x0: number; y0: number; x1: number; y1: number }; conf: number }[] }, pageWidth: number, pageHeight: number): TableGrid[] {    const sorted = ocr.items.slice().sort((a, b) => a.box.y0 - b.box.y0);
     const cells = [];
     for (let i = 0; i < sorted.length; i++) {
       const c = {
@@ -218,4 +220,23 @@ export class PipelineController {
     };
     return [grid];
   }
-}
+
+  /** 重新识别：基于任务内保存的原图副本重新执行 OCR + 表格还原 */
+  static async reRecognizeSingle(sourcePath: string): Promise<TableGrid> {
+    const pre = await ImagePreprocessor.preprocessPath(sourcePath);
+    const ocr = await OcrService.recognize(pre.pixelMap);
+    const hasGrid = pre.gridLines.xs.length >= 2 && pre.gridLines.ys.length >= 2;
+    let pageGrids: TableGrid[];
+    if (ocr.degraded) {
+      pageGrids = PipelineController.degradedToGrids(ocr, pre.width, pre.height);
+    } else if (hasGrid) {
+      pageGrids = TableStructureEngine.buildFromLines(ocr.items, pre.gridLines, pre.width, pre.height);
+      if (pageGrids.length === 0) {
+        pageGrids = TableStructureEngine.buildFromFlow(ocr.items, pre.width, pre.height);
+      }
+    } else {
+      pageGrids = TableStructureEngine.buildFromFlow(ocr.items, pre.width, pre.height);
+    }
+    return PipelineController.mergePageGrids(pageGrids);
+  }
+}}

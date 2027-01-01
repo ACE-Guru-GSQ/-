@@ -130,7 +130,7 @@ export class HistoryStore {
   // ------------------------------------------------------------------
 
   /** 创建新任务（识别完成后调用） */
-  static async createTask(context: common.UIAbilityContext, names: string[], grids: TableGrid[], degraded: boolean[]): Promise<string> {
+  static async createTask(context: common.UIAbilityContext, names: string[], grids: TableGrid[], degraded: boolean[], sourcePaths: string[]): Promise<string> {
     HistoryStore.init(context);
     const id = util.generateRandomUUID(true);
     await HistoryStore.ensureDir(HistoryStore.historyDir() + '/' + id);
@@ -147,6 +147,7 @@ export class HistoryStore {
       grids: grids,
       names: names,
       degraded: degraded,
+      sourcePaths: sourcePaths,
       colWidths: []
     };
     await HistoryStore.writeJson(HistoryStore.historyDir() + '/' + id + '/meta.json', meta as Object);
