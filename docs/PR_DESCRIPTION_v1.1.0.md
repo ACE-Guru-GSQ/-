@@ -20,15 +20,19 @@
 - **P1** 识别决策统一到 `RecognitionLogic`；导出每表多一空行；EXIF `Left-bottom/8` 映射错误；Otsu/binarize 约定不一致；线检测以整图为基准漏检；工作表名约束（大小写去重、31 字符、引号、保留名）；1900 日期序列值；返回按钮空函数；失败图显示为完成；合并单元格错位；历史存储 ID 校验与数据修复
 - **P2/P3** 取消清理、缩略图/原图随任务删除、单次保存弹窗、CREATE 标志、进度显示、最近记录刷新、NaN/Infinity、超长文本、死代码、styles.xml 顺序/theme/pane
 
+## 二次独立审查
+
+独立只读审查报告 16 项发现（1 项 P1：索引损坏时启动清理可能清空历史；6 项 P2），已全部核实并修复（提交 `1090e6a`），1 项不影响数据的 P3 文案问题记入未处理项。
+
 ## 优化
 
 - 图像算法与识别决策纯模块化（可在 Node 中真实测试，"测试的就是交付的"）
 - 任务目录自包含 + 两阶段任务 + 启动清理孤立目录
 - 导出：一次弹窗保存全部工作簿
 
-## 新增测试（33 → 81 项）
+## 新增测试（33 → 85 项）
 
-`OcrResultNormalizer`(11) · `RecognitionLogic`(8) · `ImageAlgorithms`(10，合成栅格) · `HistoryCodec`(7) ·
+`OcrResultNormalizer`(13) · `RecognitionLogic`(10) · `ImageAlgorithms`(10，合成栅格) · `HistoryCodec`(7) ·
 `XlsxRobustness`(6) · `OcrE2E`(2) · `XlsxWriter`/`ValueParser` 回归补充；独立 Python 验证器新增 OOXML 规则与数值/合并读回比对；
 新增设备层 TypeScript 严格静态检查；`consistency_check` 173 → 200 项（含 CI 不变量）。
 

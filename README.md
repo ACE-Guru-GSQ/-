@@ -48,7 +48,7 @@
 核心算法与 UI 无关，同一份源码既参与鸿蒙编译，也在 Node 中直接运行测试：
 
 ```bash
-node tests/run.mjs          # 81 项单元/集成测试 + 独立 Python 交叉验证 + 设备层类型检查 + 离线审计
+node tests/run.mjs          # 85 项单元/集成测试 + 独立 Python 交叉验证 + 设备层类型检查 + 离线审计
 python3 scripts/verify_xlsx.py tests/out/*.xlsx   # 独立验证生成的 XLSX
 ```
 

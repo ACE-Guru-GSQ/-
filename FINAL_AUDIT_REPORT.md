@@ -106,6 +106,33 @@
 | XLSX | 6 万单元格 ≈140 ms（Node）；ZIP STORE 无压缩，CPU 低、体积可接受 |
 | 历史目录 | 任务自包含目录，删除即整体清理；启动时清理孤立目录 |
 
+### B.5 二次独立审查（独立审查代理，只读）
+
+在首个修复提交（`c5737e8`）之后，由一个未参与修复的独立审查流程对 `git diff 7a17c26..HEAD` 做只读复核（逐文件阅读 + 探针验证），
+共报告 16 项发现；全部经本轮再次核实后处理，修复提交 `1090e6a`：
+
+| 级别 | 发现 | 处置 |
+| --- | --- | --- |
+| P1 | `sweepOrphans` 在 `index.json` 为空/损坏时把全部任务目录当作孤儿删除（本轮引入的数据丢失风险） | 已修复：索引损坏/缺失时以各目录 `meta.json` 重建索引；只删除既不在可读索引中、又无有效 `meta.json + table.json` 的残留目录 |
+| P2 | 同一行中部分词缺坐标时被静默丢弃 | 已修复：缺坐标词以整行补录在该行之下并写入提示；新增测试 |
+| P2 | 文本段间距阈值沿用上一段的高词，导致相邻单元格被合并 | 已修复：新段以自身词高为基准；新增测试 |
+| P2 | 进度条在"保存历史记录"阶段回跳 | 已修复 |
+| P2 | 同名图片导致 ForEach 键冲突（行/图片切换标签丢失） | 已修复：键含下标 |
+| P2 | 识别中返回首页不取消识别，完成后 `replaceUrl` 覆盖首页 | 已修复：返回即取消；离开后不再跳转 |
+| P2 | "重新保存"在保存失败时仍提示成功 | 已修复：按写入结果提示 |
+| P3 | v1.0.0 旧版缩略图目录从不清理 | 已修复：启动时清理 `history/thumbs` |
+| P3 | `ImageSource` / `ImagePacker` / 缩略图 `PixelMap` 释放不完整 | 已修复：均在 finally 中释放 |
+| P3 | 撤销/恢复作用于非当前图片 | 已修复：切换到被编辑的图片 |
+| P3 | 合并多表后 `mode` 恒为 `flow` | 已修复：全部为 lines 时保持 lines |
+| P3 | 低置信度警告重复 | 已修复：去重 + 测试 |
+| P3 | 识别失败原因不可见 | 已修复：失败态展示原因 |
+| P3 | `readBytes/writeBytes` 未循环至完整读写 | 已修复 |
+| P3 | 重新识别后撤销仅恢复网格，不回滚警告 | 未处理（仅影响提示文案，不影响数据；已记入 G） |
+| — | 测试弱点（自比较断言、未覆盖缺坐标/阈值场景） | 已补强：字面量断言、小数 row/col 用例、两项新测试 |
+
+审查同时确认：未发现会确定性导致 `es2abc`/ArkUI 构建失败的写法；HistoryCodec、XlsxWriter、MultiImagePlanner、Geom、ValueParser、
+ImageAlgorithms、PipelineController、OcrService、ExportService、UiKit、cellViews 定位逻辑均判定为正确。
+
 ---
 
 ## C. 缺陷修复报告
@@ -113,8 +140,8 @@
 | 级别 | 缺陷 | 修复 | 验证 |
 | --- | --- | --- | --- |
 | P0 | OCR 引擎未 init | `OcrService.ensureInitialized()` + `releaseEngine()`；`EntryAbility.onDestroy` 释放；1001400001 时自动重置 | 源码守卫（consistency §9）、类型检查 |
-| P0 | 坐标仅在词级，结构还原从未启用 | 新增 `OcrResultNormalizer`（词级 cornerPoints → 文本段，行文本缺失时用词文本拼接） | `OcrResultNormalizer.test.ts` 11 项 |
-| P1 | 流水线与"重新识别"分支逻辑重复且不一致 | 新增 `RecognitionLogic.buildPageGrid` 单一决策路径 | `RecognitionLogic.test.ts` 8 项 |
+| P0 | 坐标仅在词级，结构还原从未启用 | 新增 `OcrResultNormalizer`（词级 cornerPoints → 文本段，行文本缺失时用词文本拼接） | `OcrResultNormalizer.test.ts` 13 项 |
+| P1 | 流水线与"重新识别"分支逻辑重复且不一致 | 新增 `RecognitionLogic.buildPageGrid` 单一决策路径 | `RecognitionLogic.test.ts` 10 项 |
 | P1 | 导出每表多一行空白 | `dataStart` 仅计入标题行 | `XlsxWriter.test.ts`（表头在第 2 行、无空行） |
 | P1 | EXIF `Left-bottom`/8 映射为 90° | `ImageAlgorithms.orientationAction`：8→270°，5/7 含镜像，先旋转后镜像；所有解码入口统一应用 | `ImageAlgorithms.test.ts` 8 种方向 |
 | P1 | 二值化与 Otsu 分类约定不一致 | `binarize` 改为 `≤ 阈值` | 掩膜逐像素比对 |
@@ -134,9 +161,12 @@
 | P2 | 识别进度停在 0%、状态不刷新 | 阶段进度 + 数组重新赋值 | 源码 |
 | P2 | 最近转换列表返回首页不刷新 | `Index.onPageShow` | 源码 |
 | P2 | NaN/Infinity 写出非法数值；超长文本 | 退回文本；截断 32767 | `XlsxRobustness.test.ts` |
-| P3 | 死代码/未用导入、styles.xml 元素顺序、theme 引用、空 pane | 全部清理 | 单元测试 + 验证器规则 |
+| P1 | 索引损坏时启动清理会清空全部历史（本轮引入，二次审查发现） | 以 meta.json 重建索引，仅删无有效数据的残留目录 | 源码 + 类型检查（设备行为未运行） |
+| P2 | 同行部分词缺坐标被丢弃；新文本段沿用高词阈值合并相邻格 | 补录缺坐标词；阈值按新段词高 | `OcrResultNormalizer.test.ts` 新增 2 项 |
+| P2 | 识别中返回不取消、完成后覆盖首页；同名图片键冲突；保存阶段进度回跳；重新保存假成功 | 均已修复 | 源码（UI 未运行） |
+| P3 | 死代码/未用导入、styles.xml 元素顺序、theme 引用、空 pane、资源释放、撤销图片切换、重复警告、失败原因不可见 | 全部清理/修复 | 单元测试 + 验证器规则 |
 
-未修复/不修复项：无 P0/P1 遗留。P2/P3 中"UI 交互细节"无法在无设备环境下验证效果，已列入 G。
+未修复/不修复项：无 P0/P1 遗留。P3 中"重新识别后撤销不回滚警告文案"未处理（不影响数据）。P2/P3 中"UI 交互细节"无法在无设备环境下验证效果，已列入 G。
 
 ---
 
@@ -146,13 +176,13 @@
 
 | 项目 | 数量 | 结果 | 等级 |
 | --- | --- | --- | --- |
-| Node 单元 + 集成测试（`node tests/run.mjs`） | 11 个文件 / **81 项**（v1.0.0 为 33 项） | 81/81 通过 | Node 单元测试 / Mock 接口测试 |
+| Node 单元 + 集成测试（`node tests/run.mjs`） | 11 个文件 / **85 项**（v1.0.0 为 33 项） | 85/85 通过 | Node 单元测试 / Mock 接口测试 |
 | 独立 Python XLSX 交叉验证 | 5 个样本文件 + 测试内逐文件验证 | 全部通过（zipfile CRC、xml.etree、openpyxl、OOXML 规则、数值/合并读回） | Python 交叉验证 |
 | 设备层 TypeScript 严格静态类型检查 | 23 个模块（core/service/entryability），@kit 最小声明 | 通过 | 静态分析 |
 | 构建前一致性与离线审计 | 200 项 | 通过 | 静态分析 |
 | 密钥/私钥扫描 | 全仓库 | 无发现 | 静态分析 |
 
-测试文件：`ValueParser`(13) · `TableStructureEngine`(8) · `EditOps`(9) · `XlsxWriter`(6) · `OcrResultNormalizer`(11) · `RecognitionLogic`(8) · `ImageAlgorithms`(10) · `HistoryCodec`(7) · `Pipeline`(1) · `XlsxRobustness`(6) · `OcrE2E`(2)。
+测试文件：`ValueParser`(13) · `TableStructureEngine`(8) · `EditOps`(9) · `XlsxWriter`(6) · `OcrResultNormalizer`(13) · `RecognitionLogic`(10) · `ImageAlgorithms`(10) · `HistoryCodec`(7) · `Pipeline`(1) · `XlsxRobustness`(6) · `OcrE2E`(2)。
 
 ### D.2 本轮**未执行**（如实标注）
 
@@ -171,7 +201,7 @@
 | --- | --- | --- |
 | 分支 `feature/final-quality-audit` | 本地已创建，远端不存在（匿名查询确认） | 基于最新 main `7a17c26` |
 | 已有开放 PR | 无（匿名查询：open PRs = []） | 不存在重复 PR 风险 |
-| 代码提交 | 本地 1 个提交（代码）+ 1 个提交（文档，分开） | 未推送 |
+| 代码提交 | 本地 2 个代码提交（`c5737e8` 审计修复、`1090e6a` 二次审查修复）+ 1 个文档提交（代码与文档分开） | 未推送 |
 | 推送 / 创建 PR / 触发 CI / 合并 | **阻塞** | 沙箱无安全的 GitHub 会话（无 `gh`、无 `GH_TOKEN`、无凭据助手）；用户明确要求不得使用曾经暴露的旧 Token |
 | v1.1.0 Tag / Release / SHA256 复验 | **阻塞** | 依赖合并后 main 触发 `release.yml` |
 
@@ -199,7 +229,8 @@
 ## G. 未验证事项与风险
 
 1. **本轮代码未经 ArkTS 真实编译**。设备层已通过 TypeScript 严格检查与 ArkTS 规则自查，但 ArkTS 专有规则（如对象字面量类型、`catch` 参数、ArkUI `build()` 语法）只有真实编译器能最终确认。
-2. **模拟器/真机运行未验证**：OCR 实际识别质量、EXIF 校正效果、保存选择器多文件行为、主题与交互细节。
+2. **模拟器/真机运行未验证**：OCR 实际识别质量、EXIF 校正效果、保存选择器多文件行为、主题与交互细节（含本轮修复的返回取消、合并格渲染、空白表格创建）。
+   `createPixelMap` 不自动应用 EXIF 方向、`PixelMap.rotate` 正角度为顺时针，依据官方/社区文档与 API 参考整理，未在设备上实测。
 3. **Vision Kit 行为**：`init()` 返回值、`release()` 时机在个别 ROM 上的表现需真机确认（已在代码中做幂等与失败重置）。
 4. **安全提醒（需用户处理）**：曾明文暴露的旧 GitHub Token 经本会话早些时候探测**仍然有效、尚未吊销**。请立即在 GitHub → Settings → Developer settings → Personal access tokens 中吊销或轮换；本轮未使用该 Token，所有远端访问均为匿名只读。
 5. 本轮 CI/合并/发布状态：未执行（阻塞），不存在"已完成"的虚假结论。
