@@ -166,6 +166,46 @@ ok(/node tests\/run\.mjs/.test(coreWf), 'node-tests 必须运行 tests/run.mjs�
 ok(/contents:\s*write/.test(relWf) && !/write-all|permissions:\s*"write-all"/.test(relWf), '发布工作流权限仅限 contents: write');
 ok(!/v1\.0\.0/.test(relWf), '发布工作流不得硬编码旧版本号 v1.0.0（版本来自 AppScope/app.json5）');
 
+// ---------- 11. Android 工程与双平台 CI 不变量 ----------
+const androidWf = read('.github/workflows/android-build.yml');
+ok(/name:\s*Android gradle assembleDebug/.test(androidWf), 'android-build.yml 必须保留 job 名 "Android gradle assembleDebug"（分支保护必需检查）');
+ok(/pull_request/.test(androidWf), 'android-build.yml 必须在 pull_request 上运行');
+ok(/assembleDebug/.test(androidWf) && /lint/.test(androidWf) && /:core:test/.test(androidWf), 'Android CI 必须执行测试、assembleDebug 与 lint');
+ok(/ci_verify_apk\.sh/.test(androidWf), 'Android CI 必须执行 APK 验证脚本');
+ok(/ci_verify_apk\.sh/.test(relWf) && /checksums\.sha256/.test(relWf) && /android-debug\.apk/.test(relWf), '发布工作流必须构建并附带 APK 与 checksums.sha256');
+const manifest = read('android/app/src/main/AndroidManifest.xml').replace(/<!--[\s\S]*?-->/g, '');
+const usesPermLines = manifest.split('\n').filter(l => /<uses-permission/.test(l));
+ok(usesPermLines.every(l => /tools:node="remove"/.test(l)), 'AndroidManifest 不得申请任何权限（仅允许 tools:node="remove" 的移除声明）');
+ok(!/uses-permission android:name="[^"]*INTERNET"(?![^>]*tools:node="remove")/.test(manifest), 'AndroidManifest 不得声明 INTERNET 权限');
+ok(/tools:node="remove"/.test(manifest) && /INTERNET/.test(manifest), 'AndroidManifest 应显式移除依赖隐式合并的 INTERNET 权限');
+const appGradle = read('android/app/build.gradle.kts');
+ok(!/okhttp|retrofit|volley|play-services/.test(appGradle), 'Android 不得引入网络或 Play 服务依赖');
+ok(/text-recognition-chinese/.test(appGradle), 'Android 必须使用随包打包的端侧 OCR 模型');
+ok(/versionName = "([0-9]+\.[0-9]+\.[0-9]+)"/.test(appGradle), 'Android versionName 必须为语义化版本');
+const androidVersion = (appGradle.match(/versionName = "([0-9]+\.[0-9]+\.[0-9]+)"/) || [])[1];
+ok(androidVersion === (appJson.match(/"versionName"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+)"/) || [])[1], 'Android 与 HarmonyOS 版本号必须一致');
+
+// ---------- 12. 密钥 / 私钥扫描（全仓库，排除构建产物） ----------
+const secretPattern = /ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}/;
+const skipDirs = new Set(['.git', 'node_modules', 'build', '.gradle', '.hvigor', '.core', '.arkts', 'out', 'dist']);
+function walkAll(dir) {
+  const out = [];
+  for (const name of fs.readdirSync(dir)) {
+    if (skipDirs.has(name)) continue;
+    const full = path.join(dir, name);
+    const st = fs.statSync(full);
+    if (st.isDirectory()) out.push(...walkAll(full));
+    else if (!/\.(png|jpg|jpeg|hap|apk|jar|zip|webp|abc)$/i.test(name)) out.push(full);
+  }
+  return out;
+}
+let scanned = 0;
+for (const f of walkAll('.')) {
+  scanned++;
+  if (secretPattern.test(read(f))) errors.push('发现疑似密钥/Token: ' + f);
+}
+ok(scanned > 20, '密钥扫描应覆盖仓库文件（实际 ' + scanned + '）');
+
 // ---------- 结果 ----------
 console.log('校验项数:', checks);
 if (errors.length > 0) {

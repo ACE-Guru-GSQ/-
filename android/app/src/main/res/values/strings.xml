@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">离线表格转换器</string>
+    <string name="action_pick">选择图片</string>
+    <string name="action_camera">拍照</string>
+    <string name="recent_title">最近转换</string>
+    <string name="nav_history">历史记录</string>
+    <string name="nav_files">本地文件</string>
+    <string name="nav_settings">设置</string>
+    <string name="recognizing">识别中</string>
+    <string name="recognize_done">识别完成</string>
+    <string name="recognize_failed">识别失败</string>
+    <string name="cancel">取消</string>
+    <string name="ok">确定</string>
+    <string name="export">导出 Excel</string>
+    <string name="undo">撤销</string>
+    <string name="redo">恢复</string>
+    <string name="empty_state">未识别到表格内容，可创建空白表格后手动录入</string>
+    <string name="create_blank">创建空白表格</string>
+    <string name="offline_note">完全离线：不联网、不申请任何权限，所有数据仅保存在本机</string>
+</resources>

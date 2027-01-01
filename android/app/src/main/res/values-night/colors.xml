@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="oitx_primary">#A8C7FA</color>
+    <color name="oitx_surface">#131C2B</color>
+    <color name="oitx_low_conf">#3A2E10</color>
+</resources>
