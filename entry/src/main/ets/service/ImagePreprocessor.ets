@@ -373,7 +373,7 @@ export class ImagePreprocessor {
 
   /** PixelMap 编码为 JPEG 字节（本地历史存档用） */
   static async encodeJpeg(pm: image.PixelMap, quality: number): Promise<Uint8Array> {
-    const packer = new image.ImagePacker();
+    const packer = image.createImagePacker();
     const opts: image.PackingOption = { format: 'image/jpeg', quality: quality };
     const ab = await packer.pack(pm, opts);
     return new Uint8Array(ab);

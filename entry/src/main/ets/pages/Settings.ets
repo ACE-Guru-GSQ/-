@@ -7,7 +7,6 @@ import { HistoryStore } from '../service/HistoryStore';
 import { AppTheme } from '../common/Theme';
 import type { SeedOption } from '../common/Theme';
 import { palette, M3TopBar } from '../common/UiKit';
-import { promptAction } from '@kit.ArkUI';
 
 @Entry
 @Component

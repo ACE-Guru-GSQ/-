@@ -508,7 +508,7 @@ struct TableEdit {
                 this.showExport = false;
               } })
               Blank()
-              M3FilledButton({ label: this.busy ? '导出中…' : '开始导出', isEnabled: !this.busy, onPressed: (): void => this.doExport() })
+              M3FilledButton({ label: this.busy ? '导出中…' : '开始导出', isEnabled: !this.busy, onPressed: (): void => { this.doExport() } })
             }.width('100%')
           }
           .padding(22)

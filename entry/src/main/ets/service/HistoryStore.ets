@@ -213,7 +213,7 @@ export class HistoryStore {
     const id = util.generateRandomUUID(true);
     const path = HistoryStore.historyDir() + '/thumbs/' + id + '.png';
     await HistoryStore.ensureDir(HistoryStore.historyDir() + '/thumbs');
-    const packer = new image.ImagePacker();
+    const packer = image.createImagePacker();
     const opts: image.PackingOption = { format: 'image/png', quality: 80 };
     const ab = await packer.pack(pm, opts);
     await HistoryStore.writeTextBytes(path, new Uint8Array(ab));

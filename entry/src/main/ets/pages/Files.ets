@@ -9,7 +9,6 @@ import { fileUri } from '@kit.CoreFileKit';
 import { Want } from '@kit.AbilityKit';
 import { HistoryStore } from '../service/HistoryStore';
 import { palette, M3TopBar, M3Card, M3Empty } from '../common/UiKit';
-import { promptAction } from '@kit.ArkUI';
 
 interface FileItem {
   name: string;
