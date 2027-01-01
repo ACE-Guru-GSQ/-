@@ -1,0 +1,73 @@
+# 离线表格转换器（Offline Image to Excel）
+
+一款 **完全离线** 的 HarmonyOS 原生应用：把手机相册中的表格图片转换为真正可编辑的 **.xlsx** Excel 文件。
+
+> 核心理念：不是提取图片文字，而是**还原表格结构**——行、列、单元格、合并、空白格全部真实重建。
+
+## 功能
+
+| 能力 | 说明 |
+| --- | --- |
+| 相册导入 | 调用系统相册选择器（最小权限方式，应用零权限申请），单选/多选 |
+| 拍照导入 | 系统相机拍照后直接进入识别流程 |
+| 本地 OCR | HarmonyOS 系统端侧文字识别（CoreVisionKit），简体中文/英文/数字/日期/金额 |
+| 表格结构还原 | 边框网格模式（检测表格线）+ 无框文本流模式（行聚类+列带分析），一图多表、标题、表头、合并单元格、空白格重建 |
+| 可编辑表格 | 点选编辑、增删行列、合并/拆分、撤销/恢复、低置信度高亮 |
+| XLSX 导出 | 零依赖自研 OOXML 生成器（真正 .xlsx，非 CSV 改后缀），多工作表/合并/数字/日期/百分比样式/自动列宽 |
+| 三种导出方式 | 每图一工作表 / 多图合并一表 / 每图单独文件 |
+| 本地历史 | 任务记录、重新打开编辑、本地文件管理，全部数据保存在手机 |
+
+## 完全离线承诺
+
+- `module.json5` 中 **`requestPermissions: []`** —— 应用不申请任何权限，包括互联网权限
+- OCR 由系统端侧能力本地执行；图片、识别结果、导出文件全部保存在手机本地
+- 无账号、无遥测、无崩溃上报、无广告、无第三方运行时依赖（`oh-package.json5` 的 dependencies 为空）
+- 详见 [docs/OFFLINE_SECURITY.md](docs/OFFLINE_SECURITY.md)
+
+## 工程结构
+
+```
+├── AppScope/                     应用级配置与图标
+├── entry/src/main/ets/
+│   ├── core/                     核心算法（纯 TypeScript，与 UI 无关，可在 Node 中测试）
+│   │   ├── model/Types.ets       数据模型
+│   │   ├── util/Geom.ets         几何工具
+│   │   ├── text/ValueParser.ets  数字/日期/金额解析 → Excel 序列值
+│   │   ├── table/                表格结构还原引擎 / 编辑操作 / 网格转换 / 多图导出规划
+│   │   └── xlsx/                 ZIP(STORE+CRC32) + OOXML 写入器
+│   ├── service/                  相册/相机导入、图像预处理、OCR 适配、流水线、历史、导出
+│   ├── pages/                    首页 / 识别页 / 表格编辑 / 历史 / 本地文件 / 设置
+│   └── common/                   Material Design 3 主题与组件库
+├── tests/                        Node 单元测试 + 集成测试 + 独立 Python XLSX 交叉验证器
+├── scripts/verify_xlsx.py        独立验证器（zipfile + xml.etree + openpyxl）
+└── docs/                         产品/架构/安全/算法/测试/兼容性/用户手册等文档
+```
+
+## 运行测试（无需鸿蒙环境）
+
+核心算法与 UI 无关，同一份源码既参与鸿蒙编译，也在 Node 中直接运行测试：
+
+```bash
+node tests/run.mjs          # 33 项单元/集成测试 + 独立 Python 交叉验证
+python3 scripts/verify_xlsx.py tests/out/*.xlsx   # 独立验证生成的 XLSX
+```
+
+测试覆盖：表格结构还原（有框/无框/一图多表/标题/表头/合并/空白格）、编辑操作、数值/日期解析（含 Excel 1900 序列与闰年缺陷）、ZIP 结构（CRC32 向量）、OOXML 内容，并用 openpyxl 独立重开验证值/类型/合并/空白。
+
+## 构建与安装
+
+使用 DevEco Studio（5.0+，API 12 / HarmonyOS NEXT）：
+
+1. `File → Open` 打开本仓库根目录
+2. 等待 hvigor 同步（本工程零第三方依赖，无需额外下载包）
+3. `Build → Build Hap(s)/APP(s) → Build Hap(s)` 生成 HAP
+4. 真机安装需要签名：在 DevEco 中登录华为开发者账号后使用自动签名，或在 AGC 生成调试证书/Profile（见 docs/DEVICE_COMPATIBILITY.md）
+
+## 兼容性与验证状态
+
+最低支持：HarmonyOS NEXT（API 12）。各能力真机验证状态**如实标注**在
+[docs/DEVICE_COMPATIBILITY.md](docs/DEVICE_COMPATIBILITY.md)——未经真机验证的项目一律标为"未验证"，不宣称已通过。
+
+## License
+
+MIT

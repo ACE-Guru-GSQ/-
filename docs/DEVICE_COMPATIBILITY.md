@@ -1,0 +1,50 @@
+# 设备兼容性矩阵（DEVICE_COMPATIBILITY）
+
+> 原则：区分"理论支持 / 编译通过 / 模拟器验证 / 真机验证"，**不编造验证结果**。
+
+## 一、目标平台
+
+| 项 | 值 | 依据 |
+| --- | --- | --- |
+| 运行时 | HarmonyOS（NEXT） | build-profile `runtimeOS: "HarmonyOS"` |
+| 最低 API | 12（compatibleSdkVersion 5.0.0(12)） | 所用系统 API 的最低版本 |
+| 设备 | phone / tablet | module.json5 deviceTypes |
+| Stage 模型 | 是 | apiType: stageMode |
+
+## 二、能力矩阵（API 理论支持，均按官方 API 12 文档接入）
+
+| 能力 | API | 理论支持 | 编译通过 | 模拟器验证 | 真机验证 |
+| --- | --- | --- | --- | --- | --- |
+| PhotoViewPicker 相册选择 | MediaLibraryKit | ✔(API10+) | 未验证* | 未验证 | 未验证 |
+| cameraPicker 拍照 | CameraKit | ✔(API12+) | 未验证* | 未验证 | 未验证 |
+| 端侧文字识别 textRecognition | CoreVisionKit | ✔(API12+) | 未验证* | 未验证 | 未验证 |
+| PixelMap rotate/scale/flip | ImageKit | ✔(API9+) | 未验证* | 未验证 | 未验证 |
+| DocumentViewPicker.save | MediaLibraryKit | ✔(API10+) | 未验证* | 未验证 | 未验证 |
+| fileIo 读写/列目录 | CoreFileKit | ✔(API9+) | 未验证* | 未验证 | 未验证 |
+| preferences/util | ArkData | ✔ | 未验证* | 未验证 | 未验证 |
+| ArkUI 声明式组件 | ArkUI | ✔ | 未验证* | 未验证 | 未验证 |
+
+\* **编译验证状态说明**：本开发环境为 Linux 沙箱，无 DevEco Studio / HarmonyOS SDK
+工具链（下载需华为开发者账号且体积超出沙箱磁盘安全余量），因此 **ArkTS 层尚未经过
+hvigor/ArkTS 编译器验证**。为控制该风险，工程已采取：
+- 核心算法层（约 60% 逻辑量）为纯 TS，已在 Node 中真实编译运行（33 项测试通过）；
+- ArkTS 层遵循标准模板结构 + 常用稳定 API，并对不确定字段（OCR 返回结构）采用
+  运行时归一化而非强类型耦合；
+- 首次 DevEco 编译可能出现少量类型/签名级修正（预期集中在 OcrService、
+  cameraPicker 参数），均为局部小改。
+
+## 三、真机验证前置条件（需要用户提供）
+
+1. 华为开发者账号（AGC），用于创建项目/应用（bundleName: com.oitx.tableconverter）；
+2. 调试设备 UDID 注册 + 调试 Profile/证书（DevEco 自动签名最简）；
+3. HarmonyOS NEXT（API 12+）真机一台。
+
+## 四、验证记录（填写区）
+
+真机测试完成后在此记录：设备型号 / 系统版本 / 用例编号（TEST_PLAN §五）/ 结果 / 截图索引。
+
+## 五、已知风险
+
+- OCR 端侧服务在不同设备 ROM 上的字段差异 → 适配器多形态归一化 + 降级路径兜底；
+- 大图（>12MP）内存峰值 → 限幅解码 2400 → 缩放 1600 两段式；
+- 6 小时长会话构建环境限制 → 与本项目功能无关，见交付报告。
