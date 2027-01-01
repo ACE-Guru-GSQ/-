@@ -66,11 +66,14 @@ test('非法任务 ID（路径穿越）→ 拒绝', () => {
 
 test('单元格字段异常 → 修复或丢弃，不崩溃', () => {
   const g = payload();
-  (g.grids[0] as unknown as { cells: unknown[] }).cells.push({ row: -3, col: 'x', text: 'bad' }, null, { row: 5, col: 7, text: 'ok' });
+  (g.grids[0] as unknown as { cells: unknown[] }).cells.push({ row: -3, col: 'x', text: 'bad' }, null, { row: 5, col: 7, text: 'ok' }, { row: 3.7, col: 2.2, text: 'frac' });
   const back = HistoryCodec.deserialize(HistoryCodec.serialize(g));
   assert.ok(back !== null);
   const texts = back.grids[0].cells.map(c => c.text);
-  assert.deepEqual(texts, ['合并', 'A', 'B', 'ok'], '非法单元格被丢弃，row/col 取整修正');
+  assert.deepEqual(texts, ['合并', 'A', 'B', 'ok', 'frac'], '非法单元格被丢弃，小数 row/col 向下取整修正');
+  const frac = back.grids[0].cells[4];
+  assert.equal(frac.row, 3);
+  assert.equal(frac.col, 2);
   assert.ok(back.grids[0].rowCount >= 6 && back.grids[0].colCount >= 8, '网格尺寸覆盖所有单元格');
 });
 

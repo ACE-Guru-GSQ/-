@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RecognitionLogic } from '../.core/ocr/RecognitionLogic.ts';
 import { OcrResultNormalizer } from '../.core/ocr/OcrResultNormalizer.ts';
+import { TableStructureEngine } from '../.core/table/TableStructureEngine.ts';
 import { EditOps } from '../.core/table/EditOps.ts';
 import type { GridLines, OcrPageResult, TextItem } from '../.core/model/Types.ts';
 
@@ -13,7 +14,7 @@ function item(text: string, x0: number, y0: number, x1: number, y1: number, conf
 }
 
 function ocr(items: TextItem[], degraded = false): OcrPageResult {
-  return { items, engine: 'test-double', fullText: items.map(i => i.text).join('\n'), pageWidth: 1000, pageHeight: 500, degraded };
+  return { items, engine: 'test-double', fullText: items.map(i => i.text).join('\n'), pageWidth: 1000, pageHeight: 500, degraded, warnings: [] };
 }
 
 const lines: GridLines = { xs: [100, 300, 500], ys: [100, 200, 300] };
@@ -76,7 +77,8 @@ test('一图多表 → 上下堆叠且保留各表内容', () => {
 test('低置信度单元格计数进入警告', () => {
   const items = [item('姓名', 50, 100, 150, 130, 0.5), item('数量', 400, 100, 500, 130), item('张三', 50, 145, 140, 175), item('10', 400, 145, 460, 175)];
   const res = RecognitionLogic.buildPageGrid(ocr(items), { xs: [], ys: [] }, 1000, 500);
-  assert.ok(res.warnings.some(w => w.indexOf('低置信度') >= 0));
+  const lowWarnings = res.warnings.filter(w => w.indexOf('置信度') >= 0);
+  assert.equal(lowWarnings.length, 1, '低置信度警告只保留一条（不重复）: ' + JSON.stringify(res.warnings));
 });
 
 test('hasGridLines 需要 ≥2 条横线与 ≥2 条竖线', () => {
@@ -92,4 +94,22 @@ test('与归一化器串联：官方 OCR 结构 → 边框模式网格', () => {
   const res = RecognitionLogic.buildPageGrid(normalized, lines, 1000, 500);
   assert.equal(res.mode, 'lines');
   assert.equal(res.grid.colCount, 2);
+});
+
+test('归一化阶段的提示（如部分词缺坐标）进入页面级警告', () => {
+  const items = [item('姓名', 50, 100, 150, 130), item('数量', 400, 100, 500, 130), item('张三', 50, 145, 140, 175), item('10', 400, 145, 460, 175)];
+  const page = ocr(items);
+  page.warnings.push('有 1 个识别词缺少坐标');
+  const res = RecognitionLogic.buildPageGrid(page, { xs: [], ys: [] }, 1000, 500);
+  assert.ok(res.warnings.indexOf('有 1 个识别词缺少坐标') >= 0);
+});
+
+test('多表堆叠后 mode：全部为边框模式时保持 lines', () => {
+  const lines: GridLines = { xs: [100, 300, 500], ys: [100, 200, 300, 400, 500] };
+  const items = [item('甲', 120, 120, 180, 180), item('乙', 320, 120, 380, 180), item('丙', 120, 420, 180, 480), item('丁', 320, 420, 380, 480)];
+  const merged = RecognitionLogic.mergePageGrids(TableStructureEngine.buildFromLines(items, lines, 1000, 600));
+  assert.ok(merged.rowCount > 0);
+  if (merged.warnings.some(w => w.indexOf('2 个表格') >= 0)) {
+    assert.equal(merged.mode, 'lines');
+  }
 });

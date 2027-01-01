@@ -113,6 +113,8 @@ export interface OcrPageResult {
   pageHeight: number;
   /** true 表示 OCR 引擎未提供文本坐标，表格还原降级为逐行模式 */
   degraded: boolean;
+  /** 归一化阶段产生的提示（如部分词缺少坐标被按行补录），由识别决策层合并到页面警告 */
+  warnings: string[];
 }
 
 /** 历史任务元信息 */

@@ -173,17 +173,22 @@ export class OcrResultNormalizer {
   static normalize(data: Object | null, pageWidth: number, pageHeight: number): OcrPageResult {
     const root = OcrResultNormalizer.toRecord(data);
     const items: TextItem[] = [];
+    const warnings: string[] = [];
     let sawBox = false;
     let syntheticY = 0;
 
-    const pushSynthetic = (text: string, conf: number): void => {
+    /** 合成整行（无坐标文本）；atY 为空时按顺序向下排列，否则放在指定 y 处 */
+    const pushSynthetic = (text: string, conf: number, atY: number): void => {
       const t = text.trim();
       if (t.length === 0) {
         return;
       }
       const h = 30;
-      const box: Box = { x0: 0, y0: syntheticY, x1: pageWidth, y1: syntheticY + h };
-      syntheticY += h + 4;
+      const y = atY >= 0 ? atY : syntheticY;
+      const box: Box = { x0: 0, y0: y, x1: pageWidth, y1: y + h };
+      if (atY < 0) {
+        syntheticY = y + h + 4;
+      }
       const item: TextItem = { text: t, box: box, conf: conf };
       items.push(item);
     };
@@ -196,6 +201,7 @@ export class OcrResultNormalizer {
       const lineConf = OcrResultNormalizer.confidenceOf(line);
       const words: WordBox[] = [];
       const wordTexts: string[] = [];
+      const unboxedTexts: string[] = []; // 有文字但无可用坐标的词（不得丢弃）
       const rawWords = OcrResultNormalizer.toArray(line['words']);
       for (const w of rawWords) {
         const wr = OcrResultNormalizer.toRecord(w);
@@ -215,12 +221,17 @@ export class OcrResultNormalizer {
           box = OcrResultNormalizer.boxFromRect(OcrResultNormalizer.toRecord(wr['boundingBox']));
         }
         if (box === null) {
+          unboxedTexts.push(text.trim());
           continue;
         }
         const wb: WordBox = { text: text.trim(), box: box, conf: OcrResultNormalizer.confidenceOf(wr) };
         words.push(wb);
       }
 
+      if (words.length > 0 && unboxedTexts.length > 0) {
+        // 部分词缺坐标：有坐标的词正常成段；缺坐标的词以合成整行补录在后面（不伪造位置、不丢文字）
+        warnings.push('有 ' + unboxedTexts.length + ' 个识别词缺少坐标，已按行补录到该行之后，请核对');
+      }
       if (words.length > 0) {
         // 词级坐标可用：按 x 排序后合并相邻词 → 文本段
         words.sort((a: WordBox, b: WordBox): number => a.box.x0 - b.box.x0);
@@ -244,16 +255,28 @@ export class OcrResultNormalizer {
               x1: Math.max(runBox.x1, w.box.x1), y1: Math.max(runBox.y1, w.box.y1)
             };
             runConf = Math.min(runConf, w.conf);
+            runH = Math.max(runH, h);
           } else {
+            // 新文本段：间距阈值以新段自身词高为基准（不沿用上一段的高词，避免把相邻单元格合并）
             flush();
             runText = w.text;
             runBox = { x0: w.box.x0, y0: w.box.y0, x1: w.box.x0 + (w.box.x1 - w.box.x0), y1: w.box.y1 };
             runConf = w.conf;
+            runH = h;
           }
-          runH = Math.max(runH, h);
         }
         flush();
         sawBox = true;
+        // 缺坐标的词：作为整行补录在该行已知坐标的正下方（保持阅读顺序，不伪造水平位置）
+        let belowY = 0;
+        for (const wb of words) {
+          belowY = Math.max(belowY, wb.box.y1);
+        }
+        belowY += 4;
+        for (const t of unboxedTexts) {
+          pushSynthetic(t, lineConf, belowY);
+          belowY += 34;
+        }
         return;
       }
 
@@ -281,7 +304,7 @@ export class OcrResultNormalizer {
         items.push(item);
         sawBox = true;
       } else {
-        pushSynthetic(effectiveLineText, lineConf);
+        pushSynthetic(effectiveLineText, lineConf, -1);
       }
     };
 
@@ -316,7 +339,7 @@ export class OcrResultNormalizer {
       if (whole.trim().length > 0) {
         const parts = whole.split('\n');
         for (const p of parts) {
-          pushSynthetic(p, 1.0);
+          pushSynthetic(p, 1.0, -1);
         }
       }
     }
@@ -335,13 +358,19 @@ export class OcrResultNormalizer {
       fullText = parts.join('\n');
     }
 
+    items.sort((a: TextItem, b: TextItem): number => {
+      const dy = a.box.y0 - b.box.y0;
+      return dy !== 0 ? dy : a.box.x0 - b.box.x0;
+    });
+
     const result: OcrPageResult = {
       items: items,
       engine: 'CoreVisionKit(textRecognition)',
       fullText: fullText,
       pageWidth: pageWidth,
       pageHeight: pageHeight,
-      degraded: items.length > 0 && !sawBox
+      degraded: items.length > 0 && !sawBox,
+      warnings: warnings
     };
     return result;
   }

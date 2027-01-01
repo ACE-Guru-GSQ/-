@@ -15,7 +15,7 @@ import { PipelineController } from '../service/PipelineController';
 import { AppState } from '../common/AppState';
 import { EditOps } from '../core/table/EditOps';
 import { MultiImagePlanner } from '../core/table/MultiImagePlanner';
-import type { TableGrid, TableCell, HistoryPayload, ExportMode, TaskRouteParam } from '../core/model/Types';
+import type { TableGrid, HistoryPayload, ExportMode, TaskRouteParam } from '../core/model/Types';
 import { palette, M3TopBar, M3FilledButton, M3TextButton, M3Chip } from '../common/UiKit';
 
 interface UndoEntry {
@@ -138,6 +138,7 @@ struct TableEdit {
     }
     this.redoStack.push({ gridIndex: entry.gridIndex, snapshot: JSON.stringify(this.grids[entry.gridIndex]) });
     const restored = JSON.parse(entry.snapshot) as TableGrid;
+    this.current = entry.gridIndex; // 撤销/恢复作用于被编辑的那张图，并切换到它
     this.applyGrid(entry.gridIndex, restored);
     this.clearSel();
   }
@@ -153,6 +154,7 @@ struct TableEdit {
     }
     this.undoStack.push({ gridIndex: entry.gridIndex, snapshot: JSON.stringify(this.grids[entry.gridIndex]) });
     const restored = JSON.parse(entry.snapshot) as TableGrid;
+    this.current = entry.gridIndex;
     this.applyGrid(entry.gridIndex, restored);
     this.clearSel();
   }
@@ -226,15 +228,17 @@ struct TableEdit {
 
   // ---------------- 保存与导出 ----------------
 
-  async persist(): Promise<void> {
+  /** 保存到历史记录；返回是否真正写入 */
+  async persist(): Promise<boolean> {
     const payload = await HistoryStore.loadTask(this.taskId);
     if (payload === null) {
-      return;
+      return false;
     }
     payload.grids = this.grids;
     payload.warnings = this.warnings.slice();
     await HistoryStore.updateTask(payload);
     AppState.bumpHistory();
+    return true;
   }
 
   /** 重新识别当前图片（基于任务内原图副本） */
@@ -248,7 +252,7 @@ struct TableEdit {
       return;
     }
     const src = payload.sourcePaths && payload.sourcePaths.length > this.current ? payload.sourcePaths[this.current] : '';
-    if (src === undefined || src.length === 0) {
+    if (src.length === 0) {
       ExportService.toast('该图片没有本地原图副本，无法重新识别');
       return;
     }
@@ -263,8 +267,8 @@ struct TableEdit {
         kept.push(this.gridName() + '：' + w);
       }
       this.warnings = kept;
-      await this.persist();
-      ExportService.toast(page.mode === 'empty' ? '未识别到文字，已保留空表，可手动编辑' : '已重新识别当前图片');
+      const saved = await this.persist();
+      ExportService.toast(!saved ? '识别完成，但保存失败' : page.mode === 'empty' ? '未识别到文字，已保留空表，可手动编辑' : '已重新识别当前图片');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       ExportService.toast('重新识别失败：' + msg);
@@ -456,7 +460,7 @@ struct TableEdit {
                     this.clearSel();
                   }
                 })
-              }, (name: string) => name + this.current)
+              }, (name: string, idx: number) => idx + '-' + name)
             }.padding({ left: 16, right: 16 })
           }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%')
         }
@@ -557,7 +561,7 @@ struct TableEdit {
         // 底部操作
         Row({ space: 12 }) {
           M3TextButton({ label: '重新保存', onPressed: (): void => {
-            this.persist().then(() => ExportService.toast('已保存到历史记录'));
+            this.persist().then((ok: boolean) => ExportService.toast(ok ? '已保存到历史记录' : '保存失败：任务数据不可读'));
           } })
           M3TextButton({ label: '重新识别', onPressed: (): void => {
             this.reRecognize();

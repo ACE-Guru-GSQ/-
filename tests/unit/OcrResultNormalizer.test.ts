@@ -128,3 +128,23 @@ test('归一化结果直接驱动表格结构还原（3×3）', () => {
   assert.equal(grids[0].colCount, 3);
   assert.equal(grids[0].hasHeader, true);
 });
+
+test('同一行中部分词无坐标：有坐标的词成段，缺坐标的词补录且不丢失', () => {
+  const w = (value: string, x0: number, y0: number, x1: number, y1: number) => ({ value, cornerPoints: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] });
+  const data = { blocks: [{ lines: [{ words: [w('A', 10, 10, 50, 30), { value: 'B' }, w('C', 100, 10, 140, 30)] }] }] };
+  const r = OcrResultNormalizer.normalize(data, 300, 200);
+  assert.deepEqual(r.items.map(i => i.text), ['A', 'C', 'B'], '缺坐标词以合成整行补录在该行之后');
+  assert.equal(r.degraded, false, '仍有真实坐标，不整体降级');
+  assert.equal(r.items[2].box.x0, 0);
+  assert.equal(r.items[2].box.x1, 300);
+  assert.ok(r.items[2].box.y0 >= 30, '补录行位于已知坐标之下');
+  assert.ok(r.warnings.some(x => x.indexOf('缺少坐标') >= 0));
+});
+
+test('文本段间距阈值以新段词高为基准：高词不会导致后续相邻单元格被合并', () => {
+  const w = (value: string, x0: number, y0: number, x1: number, y1: number) => ({ value, cornerPoints: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] });
+  // Ag 高 40；B、C 高 20，间距 15 > 0.5×20=10 → 应各自成段
+  const data = { blocks: [{ lines: [{ words: [w('Ag', 10, 0, 60, 40), w('B', 400, 10, 420, 30), w('C', 435, 10, 455, 30)] }] }] };
+  const r = OcrResultNormalizer.normalize(data, 600, 100);
+  assert.deepEqual(r.items.map(i => i.text), ['Ag', 'B', 'C']);
+});

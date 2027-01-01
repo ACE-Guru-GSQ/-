@@ -44,7 +44,7 @@ test('中文日期', () => {
   assert.equal(v.num, 45359);
   const v2 = ValueParser.parse('2024年12月');
   assert.equal(v2.kind, 'date');
-  assert.equal(v2.num, ValueParser.serialOf(2024, 12, 1));
+  assert.equal(v2.num, 45627, '2024-12-01 的 Excel 序列值');
 });
 
 test('斜杠日期（含日月歧义处理）', () => {

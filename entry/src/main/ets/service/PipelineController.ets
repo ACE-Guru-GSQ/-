@@ -6,6 +6,7 @@
  * 本文件只负责编排设备能力调用与文件存档。
  */
 import { common } from '@kit.AbilityKit';
+import { image } from '@kit.ImageKit';
 import type { TableGrid, TextItem } from '../core/model/Types';
 import { RecognitionLogic } from '../core/ocr/RecognitionLogic';
 import type { PageRecognition } from '../core/ocr/RecognitionLogic';
@@ -109,12 +110,16 @@ export class PipelineController {
 
           // 5. 缩略图（失败不阻断）
           let thumbPath = '';
+          let thumbPm: image.PixelMap | null = null;
           try {
-            const thumb = await ImagePreprocessor.makeThumbnail(preRes.pixelMap, 240);
-            thumbPath = await HistoryStore.saveThumb(taskId, thumb, i);
-            thumb.release();
+            thumbPm = await ImagePreprocessor.makeThumbnail(preRes.pixelMap, 240);
+            thumbPath = await HistoryStore.saveThumb(taskId, thumbPm, i);
           } catch (e) {
             thumbPath = '';
+          } finally {
+            if (thumbPm !== null) {
+              thumbPm.release();
+            }
           }
           thumbnails.push(thumbPath);
           sourcePaths.push(sourcePath);

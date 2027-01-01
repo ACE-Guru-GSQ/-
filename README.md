@@ -48,7 +48,7 @@
 核心算法与 UI 无关，同一份源码既参与鸿蒙编译，也在 Node 中直接运行测试：
 
 ```bash
-node tests/run.mjs          # 33 项单元/集成测试 + 独立 Python 交叉验证
+node tests/run.mjs          # 81 项单元/集成测试 + 独立 Python 交叉验证 + 设备层类型检查 + 离线审计
 python3 scripts/verify_xlsx.py tests/out/*.xlsx   # 独立验证生成的 XLSX
 ```
 
@@ -64,6 +64,10 @@ python3 scripts/verify_xlsx.py tests/out/*.xlsx   # 独立验证生成的 XLSX
 2. 等待 hvigor 同步（本工程零第三方依赖，无需额外下载包）
 3. `Build → Build Hap(s)/APP(s) → Build Hap(s)` 生成 HAP
 4. 真机安装需要签名：在 DevEco 中登录华为开发者账号后使用自动签名，或在 AGC 生成调试证书/Profile（见 docs/DEVICE_COMPATIBILITY.md）
+
+## 质量审计
+
+v1.1.0 最终质量审计（历史任务验收矩阵、审查、修复、测试、交付状态）见 [FINAL_AUDIT_REPORT.md](FINAL_AUDIT_REPORT.md)。
 
 ## 兼容性与验证状态
 

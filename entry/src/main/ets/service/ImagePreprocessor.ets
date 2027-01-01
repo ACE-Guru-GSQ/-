@@ -68,8 +68,12 @@ export class ImagePreprocessor {
       desiredPixelFormat: image.PixelMapFormat.RGBA_8888,
       desiredSize: scale0 < 1 ? { width: Math.round(info.size.width * scale0), height: Math.round(info.size.height * scale0) } : undefined
     };
-    const pm = await src.createPixelMap(opts);
-    await src.release();
+    let pm: image.PixelMap;
+    try {
+      pm = await src.createPixelMap(opts);
+    } finally {
+      await src.release(); // 解码成功与否都释放解码器
+    }
     await ImagePreprocessor.applyOrientation(pm, orientation);
     return pm;
   }

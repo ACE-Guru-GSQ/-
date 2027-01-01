@@ -1,0 +1,50 @@
+# PR 描述：最终质量审计与修复（v1.0.0 → v1.1.0）
+
+> 用途：凭据可用后创建 PR（base `main`，head `feature/final-quality-audit`）时直接使用。
+
+## 概要
+
+本 PR 为项目的**最后一轮质量审计**：对 v1.0.0 全部历史任务重新验收、全项目代码审查、安全/隐私/离线审计、
+补强自动化测试并自主修复发现的全部 P0/P1 与合理的 P2/P3。不新增功能、不规划下一阶段。
+版本 `1.0.0 → 1.1.0`（versionCode `10000 → 10100`）。完整报告见 `FINAL_AUDIT_REPORT.md`。
+
+## 历史任务验收矩阵（摘要，详见报告 A 节）
+
+20 项历史任务逐项给出源码位置与本轮证据；本轮实际达到的验证等级：
+源码检查 / 静态分析 / Node 单元测试 / Mock 接口测试（OCR 测试替身）/ Python 交叉验证。
+**ArkTS 真实编译、HAP 结构验证（本轮产物）、模拟器与真机运行：本 PR 合并前以 CI 结果为准，运行类未验证。**
+
+## 修复清单（详见报告 C 节）
+
+- **P0** OCR 引擎从未 `init()`（官方要求，否则 1001400001）；坐标仅在词级导致有框/无框还原从未启用 → 新增 `OcrResultNormalizer`、`ensureInitialized/releaseEngine`
+- **P1** 识别决策统一到 `RecognitionLogic`；导出每表多一空行；EXIF `Left-bottom/8` 映射错误；Otsu/binarize 约定不一致；线检测以整图为基准漏检；工作表名约束（大小写去重、31 字符、引号、保留名）；1900 日期序列值；返回按钮空函数；失败图显示为完成；合并单元格错位；历史存储 ID 校验与数据修复
+- **P2/P3** 取消清理、缩略图/原图随任务删除、单次保存弹窗、CREATE 标志、进度显示、最近记录刷新、NaN/Infinity、超长文本、死代码、styles.xml 顺序/theme/pane
+
+## 优化
+
+- 图像算法与识别决策纯模块化（可在 Node 中真实测试，"测试的就是交付的"）
+- 任务目录自包含 + 两阶段任务 + 启动清理孤立目录
+- 导出：一次弹窗保存全部工作簿
+
+## 新增测试（33 → 81 项）
+
+`OcrResultNormalizer`(11) · `RecognitionLogic`(8) · `ImageAlgorithms`(10，合成栅格) · `HistoryCodec`(7) ·
+`XlsxRobustness`(6) · `OcrE2E`(2) · `XlsxWriter`/`ValueParser` 回归补充；独立 Python 验证器新增 OOXML 规则与数值/合并读回比对；
+新增设备层 TypeScript 严格静态检查；`consistency_check` 173 → 200 项（含 CI 不变量）。
+
+## 未验证事项
+
+1. 本 PR 的 ArkTS 真实编译与 HAP 结构验证：以本 PR 的 `HarmonyOS hvigor assembleHap` 结果为准
+2. 模拟器/真机运行、Vision Kit 实际行为、EXIF 校正效果、保存选择器多文件行为
+3. 曾暴露的旧 GitHub Token 仍未吊销（安全提醒，与本 PR 无关但需处理）
+
+## 合并后
+
+`main` 触发 `release.yml`：读取 `AppScope/app.json5` 的 `1.1.0` → 真实编译 → HAP 校验 → SHA256 → 唯一 Tag `v1.1.0` → Published Release（不覆盖 `v1.0.0`）。
+
+## 构建要求
+
+与 v1.0.0 相同：commandline-tools-linux-x64 5.0.5.200（SHA256 逐字节校验）、hvigor 5.10.3、JDK 17、
+`hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon`；无需任何凭据或签名。
+
+🤖 Generated with [Z CLI](https://app.z.ai)

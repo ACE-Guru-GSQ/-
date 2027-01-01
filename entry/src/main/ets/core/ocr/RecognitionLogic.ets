@@ -27,6 +27,9 @@ export class RecognitionLogic {
    */
   static buildPageGrid(ocr: OcrPageResult, lines: GridLines, pageWidth: number, pageHeight: number): PageRecognition {
     const warnings: string[] = [];
+    for (const w of ocr.warnings) {
+      warnings.push(w);
+    }
     let pageGrids: TableGrid[] = [];
     let mode = '';
 
@@ -76,7 +79,13 @@ export class RecognitionLogic {
           low++;
         }
       }
-      if (low > 0) {
+      let hasLowConfWarning = false;
+      for (const w of merged.warnings) {
+        if (w.indexOf('置信度') >= 0) {
+          hasLowConfWarning = true;
+        }
+      }
+      if (low > 0 && !hasLowConfWarning) {
         warnings.push('有 ' + low + ' 个低置信度单元格，已在编辑界面高亮');
       }
     }
@@ -123,7 +132,11 @@ export class RecognitionLogic {
     }
     const warnings: string[] = [];
     warnings.push('该图片中识别出 ' + pageGrids.length + ' 个表格，已按顺序上下排列（中间以空行分隔）');
+    let allLines = true;
     for (const g of pageGrids) {
+      if (g.mode !== 'lines') {
+        allLines = false;
+      }
       for (const w of g.warnings) {
         warnings.push(w);
       }
@@ -134,7 +147,7 @@ export class RecognitionLogic {
       cells: cells,
       hasHeader: pageGrids[0].hasHeader,
       title: pageGrids[0].title,
-      mode: 'flow',
+      mode: allLines ? 'lines' : 'flow',
       warnings: warnings
     };
     return merged;

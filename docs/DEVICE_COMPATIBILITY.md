@@ -24,7 +24,11 @@
 | preferences/util | ArkData/ArkTS | ✔ | ✔(CI 编译) | 未验证 | 未验证 |
 | ArkUI 声明式组件 | ArkUI | ✔ | ✔(CI 编译) | 未验证 | 未验证 |
 
-**编译验证状态（2027-01-02 更新）**：GitHub Actions 云端 Runner 已完成
+> **v1.1.0 审计轮状态**：本轮改动（OCR 引擎生命周期、词级坐标归一化、历史存储重构、编辑页渲染等）
+> 已通过 81 项 Node 测试、Python 交叉验证、TypeScript 严格静态检查与 200 项离线审计，
+> 但**尚未经过 ArkTS 真实编译**（GitHub Actions 需凭据，见 FINAL_AUDIT_REPORT.md §E）。下列编译验证结论仅针对 v1.0.0。
+
+**编译验证状态（v1.0.0，2027-01-02）**：GitHub Actions 云端 Runner 已完成
 **真实 hvigor 编译并生成 HAP**（commandline-tools-linux-x64 5.0.5.200，hvigor 5.10.3，
 JDK 17；`hvigorw assembleHap` BUILD SUCCESSFUL；产物 entry-default-unsigned.hap
 695,971 字节，SHA256 `de88a075…8173`，见 Release v1.0.0）。ArkTS 层 67 项严格编译

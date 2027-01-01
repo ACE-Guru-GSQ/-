@@ -63,12 +63,17 @@ export class HistoryStore {
     return dir;
   }
 
-  private static ensureDir(path: string): void {
+  /** 路径是否存在（accessSync 在个别版本会抛异常，统一吞掉） */
+  private static exists(path: string): boolean {
     try {
-      if (!fileIo.accessSync(path)) {
-        fileIo.mkdirSync(path);
-      }
+      return fileIo.accessSync(path);
     } catch (e) {
+      return false;
+    }
+  }
+
+  private static ensureDir(path: string): void {
+    if (!HistoryStore.exists(path)) {
       try {
         fileIo.mkdirSync(path);
       } catch (e2) {
@@ -89,14 +94,22 @@ export class HistoryStore {
     return encoder.encodeInto(text);
   }
 
+  /** 完整读取（循环直到文件末尾）；不存在或读取失败返回 null */
   private static async readBytes(path: string): Promise<Uint8Array | null> {
     try {
       const file = await fileIo.open(path, fileIo.OpenMode.READ_ONLY);
       try {
         const stat = await fileIo.stat(file.fd);
         const ab = new ArrayBuffer(stat.size);
-        await fileIo.read(file.fd, ab);
-        return new Uint8Array(ab);
+        let offset = 0;
+        while (offset < stat.size) {
+          const readLen = await fileIo.read(file.fd, ab, { offset: offset, length: stat.size - offset });
+          if (readLen <= 0) {
+            break;
+          }
+          offset += readLen;
+        }
+        return new Uint8Array(ab.slice(0, offset));
       } finally {
         await fileIo.close(file.fd);
       }
@@ -105,11 +118,22 @@ export class HistoryStore {
     }
   }
 
+  /** 完整写入（循环直到全部字节落盘） */
   private static async writeBytes(path: string, bytes: Uint8Array): Promise<void> {
     const file = await fileIo.open(path, READ_WRITE);
     try {
-      const ab = bytes.buffer as ArrayBuffer;
-      await fileIo.write(file.fd, ab, { offset: 0, length: bytes.length });
+      const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      let offset = 0;
+      while (offset < bytes.length) {
+        const written = await fileIo.write(file.fd, ab, { offset: offset, length: bytes.length - offset });
+        if (written <= 0) {
+          break;
+        }
+        offset += written;
+      }
+      if (offset !== bytes.length) {
+        throw new Error('写入不完整：' + path);
+      }
     } finally {
       await fileIo.close(file.fd);
     }
@@ -122,8 +146,8 @@ export class HistoryStore {
   /** 删除文件或目录（目录递归）；失败不抛出，返回是否成功 */
   private static removeQuietly(path: string): boolean {
     try {
-      if (fileIo.accessSync(path)) {
-        fileIo.rmdirSync(path);
+      if (HistoryStore.exists(path)) {
+        fileIo.rmdirSync(path); // 递归删除目录；亦支持单个文件
       }
       return true;
     } catch (e) {
@@ -206,36 +230,79 @@ export class HistoryStore {
     }
   }
 
-  /** 启动时清理：不在索引中的任务目录（上次运行中途退出遗留） */
+  /** 读取任务目录内的 meta.json 并校验 */
+  private static async readMeta(id: string): Promise<HistoryTaskMeta | null> {
+    const dir = HistoryStore.taskDir(id);
+    if (dir === null || !HistoryStore.exists(dir + '/table.json')) {
+      return null;
+    }
+    const bytes = await HistoryStore.readBytes(dir + '/meta.json');
+    if (bytes === null) {
+      return null;
+    }
+    const list = HistoryCodec.parseIndex('[' + HistoryStore.utf8Decode(bytes) + ']');
+    return list.length > 0 ? list[0] : null;
+  }
+
+  /**
+   * 启动时整理历史目录（绝不删除可恢复的任务）：
+   *  - v1.0.0 旧版共享缩略图目录（未记录路径、无页面展示）→ 清理；
+   *  - 索引可读：索引中登记的目录一律保留；
+   *  - 索引损坏/缺失：以各目录的 meta.json 为准重建索引（而不是把所有目录当孤儿删除）；
+   *  - 只有"既不在可读索引中、又没有有效 meta.json + table.json"的目录才视为中途退出的残留并删除。
+   * 返回删除的残留目录数。
+   */
   static async sweepOrphans(): Promise<number> {
     const root = HistoryStore.historyDir();
-    try {
-      if (!fileIo.accessSync(root)) {
-        return 0;
-      }
-    } catch (e) {
+    if (!HistoryStore.exists(root)) {
       return 0;
     }
-    const index = await HistoryStore.loadIndex();
-    const known: string[] = [];
-    for (const m of index) {
-      known.push(m.id);
-    }
-    let removed = 0;
     let names: string[] = [];
     try {
       names = await fileIo.listFile(root);
     } catch (e) {
       return 0;
     }
-    for (const name of names) {
-      if (name === 'index.json' || name === 'thumbs' || name === 'sources') {
-        continue; // 旧版共享目录与索引文件不在此处理
+    // 旧版共享缩略图目录
+    if (names.indexOf('thumbs') >= 0) {
+      HistoryStore.removeQuietly(root + '/thumbs');
+    }
+    const indexBytes = await HistoryStore.readBytes(root + '/index.json');
+    const indexList = indexBytes === null ? [] : HistoryCodec.parseIndex(HistoryStore.utf8Decode(indexBytes));
+    const known: string[] = [];
+    for (const m of indexList) {
+      known.push(m.id);
+    }
+    let removed = 0;
+    let changed = indexBytes === null;
+    const merged: HistoryTaskMeta[] = [];
+    for (const m of indexList) {
+      const fresh = await HistoryStore.readMeta(m.id);
+      if (fresh !== null && JSON.stringify(fresh) !== JSON.stringify(m)) {
+        merged.push(fresh);
+        changed = true;
+      } else {
+        merged.push(m);
       }
-      if (HistoryCodec.isValidTaskId(name) && known.indexOf(name) < 0) {
-        if (HistoryStore.removeQuietly(root + '/' + name)) {
-          removed++;
-        }
+    }
+    for (const name of names) {
+      if (!HistoryCodec.isValidTaskId(name) || known.indexOf(name) >= 0) {
+        continue;
+      }
+      const meta = await HistoryStore.readMeta(name);
+      if (meta !== null) {
+        merged.push(meta); // 索引丢失但任务数据完整 → 重新登记
+        changed = true;
+      } else if (HistoryStore.removeQuietly(root + '/' + name)) {
+        removed++;
+      }
+    }
+    if (changed) {
+      merged.sort((a: HistoryTaskMeta, b: HistoryTaskMeta): number => b.createdAt - a.createdAt);
+      try {
+        await HistoryStore.saveIndex(merged);
+      } catch (e) {
+        // 索引写入失败不阻塞启动；下次启动再试
       }
     }
     return removed;
@@ -320,9 +387,13 @@ export class HistoryStore {
     HistoryStore.ensureDir(dir);
     const path = dir + '/' + index + '.png';
     const packer = image.createImagePacker();
-    const opts: image.PackingOption = { format: 'image/png', quality: 80 };
-    const ab = await packer.packToData(pm, opts);
-    await HistoryStore.writeBytes(path, new Uint8Array(ab));
+    try {
+      const opts: image.PackingOption = { format: 'image/png', quality: 80 };
+      const ab = await packer.packToData(pm, opts);
+      await HistoryStore.writeBytes(path, new Uint8Array(ab));
+    } finally {
+      packer.release();
+    }
     return path;
   }
 
@@ -351,11 +422,7 @@ export class HistoryStore {
   }
 
   static async listExportFiles(): Promise<string[]> {
-    try {
-      if (!fileIo.accessSync(HistoryStore.exportDir())) {
-        return [];
-      }
-    } catch (e) {
+    if (!HistoryStore.exists(HistoryStore.exportDir())) {
       return [];
     }
     const names = await fileIo.listFile(HistoryStore.exportDir());
