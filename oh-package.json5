@@ -5,5 +5,6 @@
   "main": "",
   "author": "ACE-Guru-GSQ",
   "license": "MIT",
+  "modelVersion": "5.0.0",
   "dependencies": {}
 }

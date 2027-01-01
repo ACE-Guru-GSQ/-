@@ -31,6 +31,7 @@ jobs:
         with:
           path: ~/hos-clt
           key: hos-clt-linux-x64-5.0.5.200
+          save-always: true
 
       - name: 真实构建（工具链校验 + hvigor assembleHap + HAP 验证）
         env:

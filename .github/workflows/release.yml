@@ -33,6 +33,7 @@ jobs:
         with:
           path: ~/hos-clt
           key: hos-clt-linux-x64-5.0.5.200
+          save-always: true
 
       - name: 防重复发布检查（Tag 已存在则跳过）
         id: guard
