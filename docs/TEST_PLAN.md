@@ -47,7 +47,7 @@ GitHub Actions `core-tests.yml`：Node 24 运行全部测试 + 独立验证（pu
 
 | 编号 | 用例 | 状态 |
 | --- | --- | --- |
-| T1 | DevEco 工程编译（assembleHap） | 未验证（沙箱无 HarmonyOS 工具链，见 DEVICE_COMPATIBILITY） |
+| T1 | 工程编译（assembleHap） | ✅ **已验证**（GitHub Actions 云端真实编译，BUILD SUCCESSFUL，HAP 695,971 字节；run 53166300099 / 53166971830） |
 | T2 | 模拟器/真机安装启动 | 未验证 |
 | T3 | 系统相册调用/单选/多选/取消 | 未验证（代码按官方 API 实现） |
 | T4 | 真实照片 OCR 准确率（16.2 的 10 类样本） | 未验证 |

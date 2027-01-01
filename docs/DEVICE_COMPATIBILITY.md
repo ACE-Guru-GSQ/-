@@ -15,23 +15,20 @@
 
 | 能力 | API | 理论支持 | 编译通过 | 模拟器验证 | 真机验证 |
 | --- | --- | --- | --- | --- | --- |
-| PhotoViewPicker 相册选择 | MediaLibraryKit | ✔(API10+) | 未验证* | 未验证 | 未验证 |
-| cameraPicker 拍照 | CameraKit | ✔(API12+) | 未验证* | 未验证 | 未验证 |
-| 端侧文字识别 textRecognition | CoreVisionKit | ✔(API12+) | 未验证* | 未验证 | 未验证 |
-| PixelMap rotate/scale/flip | ImageKit | ✔(API9+) | 未验证* | 未验证 | 未验证 |
-| DocumentViewPicker.save | MediaLibraryKit | ✔(API10+) | 未验证* | 未验证 | 未验证 |
-| fileIo 读写/列目录 | CoreFileKit | ✔(API9+) | 未验证* | 未验证 | 未验证 |
-| preferences/util | ArkData | ✔ | 未验证* | 未验证 | 未验证 |
-| ArkUI 声明式组件 | ArkUI | ✔ | 未验证* | 未验证 | 未验证 |
+| PhotoViewPicker 相册选择 | MediaLibraryKit | ✔(API10+) | ✔(CI 编译) | 未验证 | 未验证 |
+| cameraPicker 拍照 | CameraKit | ✔(API12+) | ✔(CI 编译) | 未验证 | 未验证 |
+| 端侧文字识别 textRecognition | CoreVisionKit | ✔(API12+) | ✔(CI 编译) | 未验证 | 未验证 |
+| PixelMap rotate/scale/flip | ImageKit | ✔(API9+) | ✔(CI 编译) | 未验证 | 未验证 |
+| DocumentViewPicker.save | CoreFileKit picker | ✔(API10+) | ✔(CI 编译) | 未验证 | 未验证 |
+| fileIo 读写/列目录 | CoreFileKit | ✔(API9+) | ✔(CI 编译) | 未验证 | 未验证 |
+| preferences/util | ArkData/ArkTS | ✔ | ✔(CI 编译) | 未验证 | 未验证 |
+| ArkUI 声明式组件 | ArkUI | ✔ | ✔(CI 编译) | 未验证 | 未验证 |
 
-\* **编译验证状态说明**：本开发环境为 Linux 沙箱，无 DevEco Studio / HarmonyOS SDK
-工具链（下载需华为开发者账号且体积超出沙箱磁盘安全余量），因此 **ArkTS 层尚未经过
-hvigor/ArkTS 编译器验证**。为控制该风险，工程已采取：
-- 核心算法层（约 60% 逻辑量）为纯 TS，已在 Node 中真实编译运行（33 项测试通过）；
-- ArkTS 层遵循标准模板结构 + 常用稳定 API，并对不确定字段（OCR 返回结构）采用
-  运行时归一化而非强类型耦合；
-- 首次 DevEco 编译可能出现少量类型/签名级修正（预期集中在 OcrService、
-  cameraPicker 参数），均为局部小改。
+**编译验证状态（2027-01-02 更新）**：GitHub Actions 云端 Runner 已完成
+**真实 hvigor 编译并生成 HAP**（commandline-tools-linux-x64 5.0.5.200，hvigor 5.10.3，
+JDK 17；`hvigorw assembleHap` BUILD SUCCESSFUL；产物 entry-default-unsigned.hap
+695,971 字节，SHA256 `de88a075…8173`，见 Release v1.0.0）。ArkTS 层 67 项严格编译
+错误已全部修复（详见 DELIVERY_REPORT_v1.0.0.md §5 修复历程）。模拟器/真机运行仍未验证。
 
 ## 三、真机验证前置条件（需要用户提供）
 
