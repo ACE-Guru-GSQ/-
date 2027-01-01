@@ -13,6 +13,7 @@
 import type { SheetCell, WorkbookSpec, WorksheetSpec } from '../model/Types';
 import type { ZipEntry } from './ZipTypes';
 import { zipStore } from './ZipWriter';
+import { Utf8 } from '../util/Utf8';
 
 export class XlsxWriter {
   /** 生成一个 .xlsx 文件的字节流 */
@@ -326,6 +327,6 @@ export class XlsxWriter {
   }
 
   private static bytes(text: string): Uint8Array {
-    return new TextEncoder().encode(text);
+    return Utf8.encode(text);
   }
 }

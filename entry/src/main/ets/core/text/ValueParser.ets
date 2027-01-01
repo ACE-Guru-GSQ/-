@@ -11,7 +11,8 @@ export class ValueParser {
   /** Excel 日期纪元：1899-12-30（与 Excel 1900 日期系统一致） */
   private static readonly EXCEL_EPOCH_MS = Date.UTC(1899, 11, 30);
 
-  static text(value: ParsedValue): ParsedValue {
+  static text(raw: string): ParsedValue {
+    void raw;
     return { kind: 'text', num: 0, percent: false };
   }
 

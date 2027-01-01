@@ -131,5 +131,17 @@ export interface HistoryPayload {
   grids: TableGrid[];
   names: string[];
   degraded: boolean[];
+  /** 每张图片在应用沙箱内的原图副本路径（供"重新识别"），无副本为 '' */
+  sourcePaths: string[];
   colWidths: number[][];
+}
+
+/** 页面路由参数：打开指定历史任务的编辑页 */
+export interface TaskRouteParam {
+  taskId: string;
+}
+
+/** 页面路由参数：携带待识别图片 URI 列表 */
+export interface UrisRouteParam {
+  uris: string[];
 }
