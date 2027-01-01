@@ -66,6 +66,15 @@ EXIF 8 种方向映射（含 8=270° 修正）、限幅缩放、BT.601 灰度权
 - 设备层（core/service/entryability，23 个模块）TypeScript 严格类型检查通过（`scripts/typecheck_services.mjs` + `tests/arkts-check/kits.d.ts`）。
   说明：这是**静态分析**，不替代 ArkTS 真实编译；@kit 声明为按官方文档整理的最小声明。
 
+## 三点五、已执行：Android（Kotlin）测试
+
+- `android/core`（纯 Kotlin，HarmonyOS core 算法移植）：88 项 JUnit4 测试镜像 Node 测试（ValueParser 13、TableStructureEngine 8、
+  EditOps 9、MultiImagePlanner 4、RecognitionLogic 10、XlsxWriter 6、XlsxRobustness 6、HistoryCodec 7、OcrResultNormalizer 13、
+  ImageAlgorithms 10、OcrE2E 2）；TS ↔ Kotlin 随机差分比对 0 处不一致；生成的 8 个 XLSX 样本经 `scripts/verify_xlsx.py` 全部通过。
+- `android/app`：11 项 JUnit4 测试 —— 识别流水线（OCR 测试替身：成功有框/空文本/无坐标降级/引擎异常保持批次顺序/取消清理任务目录/延迟阶段回调）
+  与历史存储（往返、路径穿越拒绝、索引损坏重建、残留目录清理、删除与释放原图）。
+- 本地真实构建：`gradlew :core:test :app:testDebugUnitTest assembleDebug lint` BUILD SUCCESSFUL，APK 经 `scripts/ci_verify_apk.sh` 验证通过。
+
 ## 四、CI
 
 GitHub Actions `core-tests.yml`（job `node-tests`）：Node 24 运行 `node tests/run.mjs`（全部单元/集成测试 + 独立验证 + 类型检查）+ 一致性审计（push/PR 触发）；`harmonyos-build.yml`（job `HarmonyOS hvigor assembleHap`）执行 ArkTS 真实编译。v1.1.0 审计提交的 CI 结果见 FINAL_AUDIT_REPORT.md。

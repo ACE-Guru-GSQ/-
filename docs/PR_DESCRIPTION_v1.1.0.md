@@ -1,10 +1,10 @@
-# PR 描述：最终质量审计与修复（v1.0.0 → v1.1.0）
+# PR 描述：最终质量审计与双平台交付（v1.0.0 → v1.1.0）
 
-> 用途：凭据可用后创建 PR（base `main`，head `feature/final-quality-audit`）时直接使用。
+> 用途：凭据可用后创建 PR（base `main`，head `feature/final-dual-platform-release`）时直接使用。
 
 ## 概要
 
-本 PR 为项目的**最后一轮质量审计**：对 v1.0.0 全部历史任务重新验收、全项目代码审查、安全/隐私/离线审计、
+本 PR 为项目的**最后一轮交付**：HarmonyOS 质量审计修复 + **新增 Android 平台（Kotlin + Gradle，ML Kit 端侧 OCR，零权限）** + 双平台 CI 与发布流程。质量审计部分：对 v1.0.0 全部历史任务重新验收、全项目代码审查、安全/隐私/离线审计、
 补强自动化测试并自主修复发现的全部 P0/P1 与合理的 P2/P3。不新增功能、不规划下一阶段。
 版本 `1.0.0 → 1.1.0`（versionCode `10000 → 10100`）。完整报告见 `FINAL_AUDIT_REPORT.md`。
 
@@ -19,6 +19,12 @@
 - **P0** OCR 引擎从未 `init()`（官方要求，否则 1001400001）；坐标仅在词级导致有框/无框还原从未启用 → 新增 `OcrResultNormalizer`、`ensureInitialized/releaseEngine`
 - **P1** 识别决策统一到 `RecognitionLogic`；导出每表多一空行；EXIF `Left-bottom/8` 映射错误；Otsu/binarize 约定不一致；线检测以整图为基准漏检；工作表名约束（大小写去重、31 字符、引号、保留名）；1900 日期序列值；返回按钮空函数；失败图显示为完成；合并单元格错位；历史存储 ID 校验与数据修复
 - **P2/P3** 取消清理、缩略图/原图随任务删除、单次保存弹窗、CREATE 标志、进度显示、最近记录刷新、NaN/Infinity、超长文本、死代码、styles.xml 顺序/theme/pane
+
+## 新增（Android）
+- `android/core`：HarmonyOS core 算法的 Kotlin 移植（88 项 JUnit，TS↔Kotlin 差分 0 不一致，XLSX XML 与 HarmonyOS 逐字节一致）
+- `android/app`：相册/拍照导入、ML Kit 中文模型随包端侧 OCR、编辑网格、历史、SAF 导出（11 项 JUnit，含 OCR 测试替身）
+- Manifest 不申请任何权限，显式移除依赖隐式合并的 INTERNET；APK 经 apksigner / 包名 / 无网络权限校验
+- CI：新增 `Android gradle assembleDebug` 必需检查；发布附带 HAP + APK + `checksums.sha256`
 
 ## 二次独立审查
 
