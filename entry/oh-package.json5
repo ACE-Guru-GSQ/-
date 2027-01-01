@@ -1,0 +1,9 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "完全离线的图片表格转 Excel（零第三方运行时依赖）",
+  "main": "",
+  "author": "ACE-Guru-GSQ",
+  "license": "MIT",
+  "dependencies": {}
+}

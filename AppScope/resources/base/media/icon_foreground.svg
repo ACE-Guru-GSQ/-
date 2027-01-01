@@ -1,0 +1,17 @@
+<svg width="204" height="204" viewBox="0 0 204 204" xmlns="http://www.w3.org/2000/svg">
+  <!-- 表格网格图形：Material Design 3 风格 -->
+  <g fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round">
+    <rect x="52" y="56" width="100" height="92" rx="10"/>
+    <line x1="52" y1="92" x2="152" y2="92"/>
+    <line x1="86" y1="92" x2="86" y2="148"/>
+    <line x1="119" y1="92" x2="119" y2="148"/>
+    <rect x="62" y="66" width="20" height="10" rx="3" fill="#FFFFFF" stroke="none"/>
+  </g>
+  <!-- 识别光标 -->
+  <g stroke="#D3E3FD" stroke-width="8" stroke-linecap="round">
+    <line x1="38" y1="40" x2="54" y2="40"/>
+    <line x1="38" y1="40" x2="38" y2="56"/>
+    <line x1="166" y1="164" x2="150" y2="164"/>
+    <line x1="166" y1="164" x2="166" y2="148"/>
+  </g>
+</svg>

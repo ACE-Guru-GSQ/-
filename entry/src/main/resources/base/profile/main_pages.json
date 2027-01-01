@@ -1,0 +1,10 @@
+{
+  "src": [
+    "pages/Index",
+    "pages/Recognize",
+    "pages/TableEdit",
+    "pages/History",
+    "pages/Files",
+    "pages/Settings"
+  ]
+}

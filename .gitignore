@@ -1,0 +1,33 @@
+# Node / 构建产物
+node_modules/
+**/node_modules/
+package-lock.json
+
+# DevEco / hvigor 构建缓存与产物
+build/
+**/build/
+.hvigor/
+**/.hvigor/
+.cxx/
+**/.cxx/
+.gradle/
+**/.gradle/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# 本地未签名/签名材料与临时文件（严禁提交）
+*.p12
+*.cer
+*.p7b
+local.properties
+signingConfig/
+
+# 测试生成物
+tests/.core/
+tests/out/
+
+# 系统文件
+.DS_Store

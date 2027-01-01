@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "app_name", "value": "离线表格转换器" },
+    { "name": "module_desc", "value": "完全离线的图片表格转 Excel 模块" },
+    { "name": "ability_desc", "value": "离线表格转换器主入口" }
+  ]
+}
