@@ -1,0 +1,55 @@
+# HarmonyOS 真实编译 CI：
+#  - PR 指向 main / feature 分支提交 / 手动触发时，在云端 Runner 上真实执行
+#    hvigor assembleHap，生成并验证未签名 debug HAP。
+#  - 本 job 失败时整个 CI 为失败，不存在 continue-on-error。
+name: harmonyos-build
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches:
+      - 'feature/**'
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-hap:
+    name: HarmonyOS hvigor assembleHap
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 配置 JDK 17（官方推荐：26.0.0 以下 commandline-tools 使用 JDK 17）
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 缓存 commandline-tools 安装包
+        uses: actions/cache@v4
+        with:
+          path: ~/hos-clt
+          key: hos-clt-linux-x64-5.0.5.200
+
+      - name: 真实构建（工具链校验 + hvigor assembleHap + HAP 验证）
+        env:
+          # 如需改用华为下载中心官方直链：仓库 Variables 配置 DEVECO_COMMAND_LINE_TOOLS_URL 即可覆盖
+          DEVECO_COMMAND_LINE_TOOLS_URL: ${{ vars.DEVECO_COMMAND_LINE_TOOLS_URL || '' }}
+          DEVECO_COMMAND_LINE_TOOLS_SHA256: ${{ vars.DEVECO_COMMAND_LINE_TOOLS_SHA256 || '' }}
+        run: bash scripts/ci_build_hap.sh
+
+      - name: 上传 HAP 构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: entry-debug-unsigned-hap
+          path: entry/build/**/outputs/**/*.hap
+          if-no-files-found: error
+
+      - name: 记录构建摘要
+        if: always()
+        run: |
+          echo "## HarmonyOS 构建摘要" >> $GITHUB_STEP_SUMMARY
+          echo "- 构建: hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon" >> $GITHUB_STEP_SUMMARY
+          echo "- 工具链: commandline-tools-linux-x64 5.0.5.200（SDK 内嵌，SHA256 逐字节校验）" >> $GITHUB_STEP_SUMMARY
+          find entry/build -name '*.hap' -exec ls -la {} \; || true

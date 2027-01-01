@@ -17,6 +17,8 @@ jobs:
         run: |
           pip3 install --quiet openpyxl || true
           node tests/run.mjs
+      - name: 构建前一致性与离线审计校验
+        run: node scripts/consistency_check.mjs
       - name: 上传生成的 XLSX 样本
         uses: actions/upload-artifact@v4
         if: always()
