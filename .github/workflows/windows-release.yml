@@ -73,7 +73,7 @@ jobs:
           test -d "$APP_DIR/runtime"
           MSI=$(find app/build/compose/binaries/main/msi -name '*.msi' -size +1k | head -1)
           test -n "$MSI"
-          cd ../..
+          cd ..
           mkdir -p dist
           PORTABLE="offline-table-converter-v${VERSION}-windows-portable.zip"
           MSI_NAME="offline-table-converter-v${VERSION}-windows-setup.msi"
