@@ -10,8 +10,8 @@
 | --- | --- |
 | 相册导入 | 调用系统相册选择器（最小权限方式，应用零权限申请），单选/多选 |
 | 拍照导入 | 系统相机拍照后直接进入识别流程 |
-| 本地 OCR | HarmonyOS 系统端侧文字识别（CoreVisionKit），简体中文/英文/数字/日期/金额 |
-| 表格结构还原 | 边框网格模式（检测表格线）+ 无框文本流模式（行聚类+列带分析），一图多表、标题、表头、合并单元格、空白格重建 |
+| 本地 OCR | HarmonyOS：系统端侧文字识别（CoreVisionKit）；Android：**RapidOCR**（onnxruntime 端侧推理，PP-OCRv3 模型随 APK 打包，复用 RapidAI 生态成熟原生实现）。简体中文/英文/数字/日期/金额 |
+| 表格结构还原 | Android 优先走 **RapidTable SLANet 端侧模型**（结构与文本匹配后接入既有编辑/导出链路，低置信度自动回退几何算法）；两平台均保留边框网格模式（检测表格线）+ 无框文本流模式（行聚类+列带分析），一图多表、标题、表头、合并单元格、空白格重建 |
 | 可编辑表格 | 点选编辑、增删行列、合并/拆分、撤销/恢复、低置信度高亮 |
 | XLSX 导出 | 零依赖自研 OOXML 生成器（真正 .xlsx，非 CSV 改后缀），多工作表/合并/数字/日期/百分比样式/自动列宽 |
 | 三种导出方式 | 每图一工作表 / 多图合并一表 / 每图单独文件 |
@@ -56,7 +56,7 @@ python3 scripts/verify_xlsx.py tests/out/*.xlsx   # 独立验证生成的 XLSX
 
 ## 构建与安装
 
-**云端构建已验证**：GitHub Actions 每次提交真实执行 `hvigorw assembleHap`（HarmonyOS）与 `gradlew assembleDebug`（Android）并上传产物；正式发布见 [Release v1.1.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.1.0)（HAP + APK + checksums.sha256），历史版本 [v1.0.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.0.0)。
+**云端构建已验证**：GitHub Actions 每次提交真实执行 `hvigorw assembleHap`（HarmonyOS）与 `gradlew assembleDebug`（Android）并上传产物；正式发布见 [Releases](https://github.com/ACE-Guru-GSQ/-/releases)（HAP + APK + checksums.sha256；v1.2.0 起采用 RapidOCR/RapidTable 复用策略），历史版本 [v1.1.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.1.0)、[v1.0.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.0.0)。
 
 本地构建使用 DevEco Studio（5.0+，API 12 / HarmonyOS NEXT）：
 
@@ -65,16 +65,17 @@ python3 scripts/verify_xlsx.py tests/out/*.xlsx   # 独立验证生成的 XLSX
 3. `Build → Build Hap(s)/APP(s) → Build Hap(s)` 生成 HAP
 4. 真机安装需要签名：在 DevEco 中登录华为开发者账号后使用自动签名，或在 AGC 生成调试证书/Profile（见 docs/DEVICE_COMPATIBILITY.md）
 
-## Android 平台（v1.1.0 新增）
+## Android 平台（v1.1.0 新增；v1.2.0 改用开源复用）
 
-`android/` 为 Kotlin + Gradle 工程：`core`（纯 Kotlin，HarmonyOS core 算法的移植，88 项 JUnit 测试）与 `app`
-（相册/拍照导入、ML Kit 端侧 OCR、编辑、历史、XLSX 导出；11 项 JUnit 测试含 OCR 测试替身）。不申请任何权限。
+`android/` 为 Kotlin + Gradle 工程：`core`（纯 Kotlin 核心算法 + RapidTable 移植，97 项 JUnit 测试，含 SLANet 真模型推理差分验证）与 `app`
+（相册/拍照导入、**RapidOCR 端侧 OCR**（RapidAI OcrLibrary AAR 原生实现 + onnxruntime）、RapidTable 表格结构模型、编辑、历史、XLSX 导出；14 项 JUnit 测试含 OCR 测试替身）。不申请任何权限。
 
 ```bash
 cd android && ./gradlew --no-daemon :core:test :app:testDebugUnitTest assembleDebug lint   # JDK 17 + Android SDK 34
 ```
 
 产物 `app/build/outputs/apk/debug/app-debug.apk`；CI 校验脚本 `scripts/ci_verify_apk.sh`（签名/包名/无网络权限/SHA256）。
+第三方组件与模型的署名、许可证与校验清单见 [licenses/THIRD_PARTY.md](licenses/THIRD_PARTY.md)；HarmonyOS 端 ONNX 模型复用研究见 [docs/ONNX_HARMONYOS_RESEARCH.md](docs/ONNX_HARMONYOS_RESEARCH.md)。
 
 ## 质量审计
 
