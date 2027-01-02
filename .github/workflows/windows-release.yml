@@ -78,7 +78,7 @@ jobs:
           PORTABLE="offline-table-converter-v${VERSION}-windows-portable.zip"
           MSI_NAME="offline-table-converter-v${VERSION}-windows-setup.msi"
           ( cd desktop/app/build/compose/binaries/main/app && powershell -NoProfile -Command "Compress-Archive -Path 'OfflineTableConverter' -DestinationPath '$GITHUB_WORKSPACE/dist/$PORTABLE' -Force" )
-          cp "$MSI" "dist/$MSI_NAME"
+          cp "desktop/$MSI" "dist/$MSI_NAME"
           ( cd dist && sha256sum "$PORTABLE" "$MSI_NAME" > checksums-windows.sha256 && cat checksums-windows.sha256 )
 
       - name: 上传到 Release（追加产物，不覆盖）
