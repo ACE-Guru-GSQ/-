@@ -35,4 +35,6 @@ tasks.withType<Test>().configureEach {
     systemProperty("oitx.xlsxOutDir", layout.buildDirectory.dir("xlsx-samples").get().asFile.absolutePath)
     // RapidTable 真实模型推理测试：模型位于仓库根 models/table（CI 与本地一致）
     systemProperty("oitx.slanetModel", File(rootProject.projectDir.parentFile, "models/table/ch_ppstructure_mobile_v2_SLANet.onnx").absolutePath)
+    // 券商成交 golden 集（TS 与 Kotlin 共用同一批夹具）：Android 与桌面工程的 rootProject 都位于仓库子目录，故取其上级
+    systemProperty("oitx.goldenDir", File(rootProject.projectDir.parentFile, "tests/golden/broker_trades").absolutePath)
 }
