@@ -1,6 +1,6 @@
 # PR 描述：最终质量审计与双平台交付（v1.0.0 → v1.1.0）
 
-> 用途：凭据可用后创建 PR（base `main`，head `feature/final-dual-platform-release`）时直接使用。
+> 已用于 PR [#3](https://github.com/ACE-Guru-GSQ/-/pull/3)，于 2027-01-02 合并（merge commit `16efda6`）；三项必需检查在 HEAD `2eb3c3a` 上通过。
 
 ## 概要
 

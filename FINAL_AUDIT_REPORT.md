@@ -197,6 +197,9 @@ ImageAlgorithms、PipelineController、OcrService、ExportService、UiKit、cell
 
 ## E. GitHub 交付
 
+> **2027-01-02 更新**：本节所述"阻塞"已在最终授权轮解除——审计修复随 PR [#3](https://github.com/ACE-Guru-GSQ/-/pull/3) 合并（main `16efda6`），
+> ArkTS 真实编译在 CI 通过，v1.1.0 双平台 Release 已发布并复验。最终状态以 `docs/FINAL_DELIVERY.md` 为准；下文保留审计当时的记录。
+
 | 步骤 | 状态 | 说明 |
 | --- | --- | --- |
 | 分支 `feature/final-quality-audit` | 本地已创建，远端不存在（匿名查询确认） | 基于最新 main `7a17c26` |

@@ -56,7 +56,7 @@ python3 scripts/verify_xlsx.py tests/out/*.xlsx   # 独立验证生成的 XLSX
 
 ## 构建与安装
 
-**云端构建已验证**：GitHub Actions 每次提交真实执行 `hvigorw assembleHap` 并上传 HAP（见 Actions 与 [Release v1.0.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.0.0)）。
+**云端构建已验证**：GitHub Actions 每次提交真实执行 `hvigorw assembleHap`（HarmonyOS）与 `gradlew assembleDebug`（Android）并上传产物；正式发布见 [Release v1.1.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.1.0)（HAP + APK + checksums.sha256），历史版本 [v1.0.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.0.0)。
 
 本地构建使用 DevEco Studio（5.0+，API 12 / HarmonyOS NEXT）：
 

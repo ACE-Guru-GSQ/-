@@ -1,6 +1,6 @@
 # 最终交付报告（FINAL_DELIVERY）— 离线表格转换器 v1.1.0 双平台
 
-- 仓库：`ACE-Guru-GSQ/-`（唯一仓库）· 分支：`feature/final-dual-platform-release`（基于 main `7a17c26`，包含审计轮提交）
+- 仓库：`ACE-Guru-GSQ/-`（唯一仓库）· PR [#3](https://github.com/ACE-Guru-GSQ/-/pull/3) 已合并（merge commit `16efda6`，main 最新提交）· Release [v1.1.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.1.0)
 - 版本：`1.1.0`（HarmonyOS `versionCode 10100`，Android `versionCode 10100`）
 - 日期：2027-01-02 · 本轮为项目**最后一轮研发**，不再新增功能
 - 验证等级标识：**[源码检查]** · **[静态分析]** · **[Node 单元测试]** · **[Mock 接口测试]** · **[Kotlin 单元测试]** ·
@@ -15,7 +15,7 @@
 | OCR | HarmonyOS：CoreVisionKit 端侧（init/release 生命周期修复）；Android：ML Kit 中文模型**随 APK 打包**，完全离线，显式移除依赖隐式合并的网络权限 |
 | 自动化测试 | Node 85 项 + Python 交叉验证 13 个 XLSX + Kotlin 99 项（core 88 + app 11，含 OCR 测试替身）全部通过 |
 | CI | 新增 Android 工作流（真实 `assembleDebug` + 测试 + lint + APK 校验）；发布工作流改为双平台产物 + `checksums.sha256`；一致性/安全扫描 213 项 |
-| GitHub 交付（推送 / PR / 合并 / Release） | **未执行**：沙箱内没有任何 GitHub 凭据（见 §6 阻塞项），所有远端访问均为匿名只读 |
+| GitHub 交付 | PR [#3](https://github.com/ACE-Guru-GSQ/-/pull/3) 三项必需检查在最新 HEAD 通过后合并（merge commit `16efda6`）；main 触发双平台正式构建；Tag `v1.1.0` → Release 已发布（APK + HAP + checksums.sha256），下载复验 SHA256 一致 |
 
 ## 2. 测试结果（本轮实际执行）
 
@@ -29,12 +29,19 @@
 | TS ↔ Kotlin 差分比对（随机输入） | ValueParser/EditOps 3×3,850 例；数值格式 3,057 例；OCR 页 400 例；图像 60 例 | 0 处不一致 | Kotlin 单元测试 |
 | 设备层 TypeScript 严格类型检查（HarmonyOS service/entryability/core） | 23 个模块 | 通过 | 静态分析 |
 | 一致性 / 离线 / 安全扫描（`scripts/consistency_check.mjs`） | 213 项（v1.0.0 为 173 项） | 通过 | 静态分析 |
-| Android 真实编译 `./gradlew assembleDebug` | — | BUILD SUCCESSFUL；APK 49,883,851 字节 | Gradle 真实编译（本地，与 CI 同配置） |
+| Android 真实编译 `./gradlew assembleDebug` | 本地 + GitHub Actions run 53248656210 / 53249129910 / 53249129966 | BUILD SUCCESSFUL；正式 APK 49,883,791 字节 | Gradle 真实编译 |
 | Android Lint | 0 错误 / 28 警告（硬编码文案、i18n） | 通过 | 静态分析 |
 | APK 验证（`scripts/ci_verify_apk.sh`） | 非空 / debug 签名 / 包名 `com.oitx.tableconverter` / **无 INTERNET 权限** / SHA256 | 通过 | APK 结构验证 |
-| ArkTS 真实编译（HarmonyOS） | — | **本轮未执行**（需 GitHub Actions） | — |
+| ArkTS 真实编译（HarmonyOS） | GitHub Actions run 53248656167 / 53249129874 | CompileArkTS、PackageHap 成功；HAP 结构校验通过 | ArkTS 真实编译 + HAP 结构验证 |
 
-本地 APK：`offline-table-converter-v1.1.0-android-debug.apk`，SHA256 `0041a0a6…97d37`（调试密钥为本机生成，CI 产物哈希会不同，以 Release 的 `checksums.sha256` 为准）。
+### 正式发布产物（Release v1.1.0，由 main `16efda6` 的 GitHub Actions 构建）
+
+| 产物 | 大小 | SHA256 | 签名状态 | 下载后复验 |
+| --- | --- | --- | --- | --- |
+| `offline-table-converter-v1.1.0-android-debug.apk` | 49,883,791 字节 | `222a5c34d0e20b435138e3d87b20c86ef37866e74af2691dd24b38a0a93ca2ea` | **Debug 签名**（Android Debug 证书，非生产签名） | `sha256sum -c checksums.sha256` OK；ZIP 完整，999 个条目，含 ML Kit 端侧模型（`assets/mlkit-google-ocr-models/.../Hani_ctc`）；无 INTERNET 权限 |
+| `offline-table-converter-v1.1.0-harmonyos-debug-unsigned.hap` | 795,604 字节 | `437f0bbebf94bf8f930c6fe6141b700c65ab69cd84fe62d918c9cbf59beab51e` | **未签名**（debug 构建） | `sha256sum -c checksums.sha256` OK；ZIP CRC 完整，含 module.json / pack.info / ets/modules.abc；`requestPermissions: []` |
+
+Release：[v1.1.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.1.0)（Published，2027-01-02T04:42:51Z）；附 `checksums.sha256`、`DELIVERY_REPORT.md`、`RELEASE_REPORT.md`。Tag `v1.1.0` 为 annotated tag → `16efda6`；`v1.0.0` 未改动。
 
 ## 3. 关键流程
 
@@ -75,7 +82,7 @@ gantt
     推送 / PR / CI / 合并 / Release :a8, after a7, 0d
 ```
 
-## 4. CI 配置（已提交，待凭据触发）
+## 4. CI 与 GitHub Actions 运行记录
 
 | 工作流 | Job（必需检查名） | 内容 |
 | --- | --- | --- |
@@ -84,7 +91,14 @@ gantt
 | `android-build.yml`（新） | `Android gradle assembleDebug` | JDK 17 + Android SDK → `:core:test :app:testDebugUnitTest assembleDebug lint` → APK 校验 → Kotlin XLSX 交 Python 验证 → Artifact |
 | `release.yml` | `Release Build & Publish`（仅 main） | 双平台真实构建 → HAP（`-harmonyos-debug-unsigned`）+ APK（`-android-debug`）+ `checksums.sha256` → 唯一 Tag `v1.1.0` → Published Release（附本报告与 `RELEASE_REPORT.md`） |
 
-建议将 `Android gradle assembleDebug` 加入分支保护必需检查（需管理员凭据，见 §6）。
+分支保护必需检查已更新为 `node-tests`、`HarmonyOS hvigor assembleHap`、`Android gradle assembleDebug`（strict，强制管理员）。
+
+| 工作流 | PR 头 `2eb3c3a` | main `16efda6` |
+| --- | --- | --- |
+| `core-tests`（node-tests） | [53248656151](https://github.com/ACE-Guru-GSQ/-/actions/runs/53248656151) ✔ | [53249129937](https://github.com/ACE-Guru-GSQ/-/actions/runs/53249129937) ✔ |
+| `harmonyos-build`（HarmonyOS hvigor assembleHap） | [53248656167](https://github.com/ACE-Guru-GSQ/-/actions/runs/53248656167) ✔ CompileArkTS / PackageHap | [53249129874](https://github.com/ACE-Guru-GSQ/-/actions/runs/53249129874) ✔ |
+| `android-build`（Android gradle assembleDebug） | [53248656210](https://github.com/ACE-Guru-GSQ/-/actions/runs/53248656210) ✔ BUILD SUCCESSFUL / APK 验证 | [53249129910](https://github.com/ACE-Guru-GSQ/-/actions/runs/53249129910) ✔ |
+| `release`（双平台正式构建 + 发布） | — | [53249129966](https://github.com/ACE-Guru-GSQ/-/actions/runs/53249129966) ✔ |
 
 ## 5. Android 实现说明
 
@@ -97,32 +111,30 @@ gantt
 
 ## 6. 阻塞项与风险（客观证据）
 
-| 阻塞项 | 原因 | 证据 / 影响 |
+| 项目 | 状态 | 证据 / 说明 |
 | --- | --- | --- |
-| **GitHub 凭据缺失（严重）** | 沙箱内无 `gh`、无 `GH_TOKEN`/`GITHUB_TOKEN`、无凭据助手；用户规则：Token 只能通过 Actions `GITHUB_TOKEN` 使用 | 推送、PR、CI、合并、Release **全部未执行**；解除后按 §7 步骤执行 |
-| **旧 Token 吊销未确认（严重安全阻塞）** | 曾明文暴露的旧 Token 在本会话早些时候探测仍有效；现已无法重新探测（文件已不存在，且禁止使用） | 必须由用户在 GitHub → Settings → Developer settings 吊销/轮换；在此之前记为严重安全阻塞 |
-| HarmonyOS 命令行工具下载 | 官方下载需华为账号 | 已有镜像方案：`huggingface.co/csukuangfj/harmonyos-commandline-tools`（SHA256 `c9a9bcba…9620` 逐字节校验，v1.0.0 CI 已验证可用） |
-| Android OCR 模型许可 | ML Kit 端侧文字识别免费、模型随包分发，无需网络 | 依赖 `com.google.mlkit:text-recognition-chinese:16.0.1`；APK 体积约 50 MB |
-| 模拟器集成测试 | 沙箱无 Android 模拟器；Vision Kit 亦不支持 HarmonyOS 模拟器 | 未执行；已用 OCR 测试替身覆盖流水线逻辑 |
-| Android 模拟器/真机、HarmonyOS 真机运行 | 无设备 | 未验证（见 §8） |
+| GitHub 凭据 | 已解决 | 用户在最终授权中提供了具备 repo/workflow 权限的凭据；仅用于本仓库远端读写，经临时凭据助手使用，未写入仓库、日志或报告。**该凭据曾在对话中明文出现，建议交付后吊销或轮换** |
+| 曾暴露的旧 Token | 未验证（用户需自行确认） | 按规则未使用、未测试；请在 GitHub 设置中确认已吊销 |
+| HarmonyOS 命令行工具下载 | 已解决 | 镜像包 SHA256 逐字节校验（v1.1.0 CI 两次构建均成功） |
+| Android OCR 模型许可 | 无阻塞 | ML Kit 端侧文字识别免费，模型随 APK 打包（APK 内可见 `Hani_ctc` 中文模型） |
+| 模拟器 / 真机运行 | 未验证 | 沙箱与 CI 均无设备；Vision Kit 不支持 HarmonyOS 模拟器。OCR 流水线逻辑由测试替身覆盖；识别质量未在设备上验证 |
 
-## 7. 解除阻塞后的执行步骤（代码与工作流已就绪，无需改动）
+## 7. 交付执行记录
 
-1. 吊销旧 Token；提供安全凭据（或由用户在本机执行）。
-2. `git push origin feature/final-dual-platform-release`；创建 PR → `main`（描述见 `docs/PR_DESCRIPTION_v1.1.0.md`）。
-3. 将 `Android gradle assembleDebug` 加入必需检查；等待 `node-tests`、`HarmonyOS hvigor assembleHap`、`Android gradle assembleDebug` 在最新 HEAD 上全部通过。
-4. 合并 PR（不强推、不跳过检查）；main 触发 `release.yml` → Tag `v1.1.0`（已存在则跳过，不覆盖）→ Published Release。
-5. 重新下载 HAP 与 APK，计算 SHA256 与 `checksums.sha256` 比对，记录到本报告。
+1. 推送 `feature/final-dual-platform-release`（5 个提交，基于 main `7a17c26`）。
+2. 创建 PR [#3]({PR}) → `main`；分支保护必需检查加入 `Android gradle assembleDebug`。
+3. 三项必需检查在 PR 最新 HEAD `2eb3c3a` 上全部通过（见 §4）后以 merge commit 合并 → main `{MERGE[:7]}`。
+4. main 触发 `release.yml`：双平台真实构建 → HAP / APK 校验 → `checksums.sha256` → annotated Tag `v1.1.0` → Published Release。
+5. 重新下载 HAP 与 APK，`sha256sum -c checksums.sha256` 全部 OK；结构校验见 §2。
 
 ## 8. 未验证项清单
 
-- 本轮 HarmonyOS 代码的 ArkTS 真实编译与 HAP 校验（以 CI 结果为准）。
 - 模拟器 / 真机运行（两平台）：OCR 实际识别质量、EXIF 校正效果、SAF 保存、ML Kit 首次初始化行为。
-- Android 仪器测试（`connectedAndroidTest`）未执行（无设备）。
+- Android 仪器测试（`connectedAndroidTest`）未执行（无设备）；HarmonyOS 本轮代码已在 CI 真实编译通过，但未在设备上运行。
 - 生产签名：HAP 未签名；APK 为 debug 签名。
 
 ## 9. 残留问题说明
 
 - P3：HarmonyOS 重新识别后撤销仅恢复网格，不回滚警告文案（不影响数据）。
 - Android Lint 28 条警告（硬编码中文文案、i18n、按钮样式），无错误；不影响功能。
-- 本地 APK 哈希与 CI 产物不同（调试密钥与时间戳），以 Release 校验文件为准。
+- 无遗留 P0/P1。Release 产物为 debug 签名 / 未签名，不是生产签名版本。
