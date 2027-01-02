@@ -48,10 +48,14 @@ jobs:
       - name: 核心测试 + 桌面测试 + 便携版 + MSI（真实构建）
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
           cd desktop
           chmod +x gradlew
           ./gradlew --no-daemon --console=plain :shared:test :app:test :app:createDistributable :app:packageMsi 2>&1 | tee gradle-build.log
+          # jpackage 失败时把其错误日志直接写入本步骤日志（便于定位）
+          for f in app/build/compose/logs/*/*-err.txt app/build/compose/logs/*/*.txt; do
+            [ -f "$f" ] && { echo "----- $f"; head -c 6000 "$f"; echo; }
+          done
           grep -q "BUILD SUCCESSFUL" gradle-build.log
 
       - name: 产物整理（便携 zip / MSI / checksums.sha256）
@@ -86,6 +90,7 @@ jobs:
             dist/*.msi
             dist/checksums-windows.sha256
             desktop/gradle-build.log
+            desktop/app/build/compose/logs/**
             shared/build/reports/tests/**
             desktop/app/build/reports/tests/**
           if-no-files-found: warn
