@@ -25,6 +25,17 @@ fi
 if unzip -l "$APK" | grep -qiE "lib.*play-services|lib.*com.google.android.gms"; then
   echo "APK 不应依赖 Google Play 服务"; exit 1
 fi
+# 离线模型与第三方署名/许可必须随包（完全离线 + Apache-2.0/MIT/BSL-1.0 再分发要求）
+# 注：先取完整清单再逐项 grep（避免 pipefail 下 grep -q 提前退出触发 unzip SIGPIPE 误报）
+APK_LISTING="$(unzip -l "$APK")"
+for f in "assets/ch_ppstructure_mobile_v2_SLANet.onnx" "assets/ch_PP-OCRv3_det_infer.onnx" \
+         "assets/ch_PP-OCRv3_rec_infer.onnx" "assets/ch_ppocr_mobile_v2.0_cls_infer.onnx" \
+         "assets/ppocr_keys_v1.txt" "assets/Apache-2.0.txt" "assets/MIT.txt" \
+         "assets/BSL-1.0.txt" "assets/THIRD_PARTY.md"; do
+  if ! grep -q "$f" <<<"$APK_LISTING"; then
+    echo "APK 缺少随包资产: $f（离线模型或许可署名文件）"; exit 1
+  fi
+done
 mkdir -p dist
 OUT="dist/offline-table-converter-v${VERSION}-android-debug.apk"
 cp "$APK" "$OUT"

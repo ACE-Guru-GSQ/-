@@ -6,6 +6,10 @@ import com.oitx.tableconverter.core.ocr.OcrRawLine
 import com.oitx.tableconverter.core.ocr.OcrRawPage
 import com.oitx.tableconverter.core.ocr.OcrRawPoint
 import com.oitx.tableconverter.core.ocr.OcrRawWord
+import com.oitx.tableconverter.core.ocr.RecognitionLogic
+import com.oitx.tableconverter.core.rapidtable.RapidTableResult
+import com.oitx.tableconverter.core.model.TableCell
+import com.oitx.tableconverter.core.model.TableMode
 import com.oitx.tableconverter.history.HistoryStore
 import com.oitx.tableconverter.ocr.OcrEngine
 import com.oitx.tableconverter.ocr.OcrException
@@ -139,5 +143,62 @@ class PipelineTest {
         assertTrue(phases.contains(PipelineController.PHASE_OCR))
         assertTrue(phases.contains(PipelineController.PHASE_STRUCTURE))
         assertTrue(phases.contains(PipelineController.PHASE_SAVE))
+    }
+// ---- RapidTable 模型优先路径 ----
+
+    @Test
+    fun tableEngineResultIsUsedWhenAccepted() {
+        val store = HistoryStore(tmp.newFolder())
+        val modelGrid = com.oitx.tableconverter.core.ocr.RecognitionLogic.emptyGrid()
+        val runData = "模型表格"
+        val controller = PipelineController(
+            store, FakeEngine({ page(*grid.toTypedArray()) }), preprocessor, { _, _ -> null },
+            tableEngine = { _, _ -> RapidTableResult(
+                com.oitx.tableconverter.core.model.TableGrid(
+                    rowCount = 2, colCount = 2, cells = mutableListOf(
+                        com.oitx.tableconverter.core.model.TableCell(0, 0, 1, 1, "甲", 1.0, false),
+                        com.oitx.tableconverter.core.model.TableCell(0, 1, 1, 1, "乙", 1.0, false),
+                        com.oitx.tableconverter.core.model.TableCell(1, 0, 1, 1, "丙", 1.0, false),
+                        com.oitx.tableconverter.core.model.TableCell(1, 1, 1, 1, "丁", 1.0, false)
+                    ), hasHeader = false, title = "", mode = com.oitx.tableconverter.core.model.TableMode.LINES,
+                    warnings = mutableListOf(runData)
+                ), 0.99
+            ) }
+        )
+        val out = controller.run(listOf(ImportedPhoto(byteArrayOf(1), "m.jpg")), { true }, { false })
+        assertEquals(PipelineController.MODEL_MODE, modeOf(controller, out))
+        assertEquals("模型网格 2×2", 2, out.grids[0].rowCount)
+        assertTrue(out.warnings.any { it.contains("模型表格") })
+    }
+
+    @Test
+    fun tableEngineExceptionFallsBackToGeometric() {
+        val store = HistoryStore(tmp.newFolder())
+        val controller = PipelineController(
+            store, FakeEngine({ page(*grid.toTypedArray()) }), preprocessor, { _, _ -> null },
+            tableEngine = { _, _ -> throw IllegalStateException("模型不可用") }
+        )
+        val out = controller.run(listOf(ImportedPhoto(byteArrayOf(1), "f.jpg")), { true }, { false })
+        assertEquals("lines", modeOf(controller, out))
+        assertEquals(2, out.grids[0].rowCount)
+    }
+
+    @Test
+    fun tableEngineLowScoreFallsBackToGeometric() {
+        val store = HistoryStore(tmp.newFolder())
+        val controller = PipelineController(
+            store, FakeEngine({ page(*grid.toTypedArray()) }), preprocessor, { _, _ -> null },
+            tableEngine = { _, _ -> RapidTableResult(
+                RecognitionLogic.emptyGrid(), 0.5
+            ) }
+        )
+        val out = controller.run(listOf(ImportedPhoto(byteArrayOf(1), "l.jpg")), { true }, { false })
+        assertEquals("lines", modeOf(controller, out))
+    }
+
+    /** 复用 recognize 获取 mode（与 run 使用同一路径） */
+    private fun modeOf(controller: PipelineController, out: com.oitx.tableconverter.pipeline.PipelineOutput): String {
+        val pre = PreprocessedPage(Any(), 1200, 800, lines, 0, 128)
+        return controller.recognize(pre).mode
     }
 }
