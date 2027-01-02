@@ -17,6 +17,18 @@ export interface ReviewCounts {
   rows: number;
 }
 
+/** 跨网格去重结果 */
+export interface DedupResult {
+  grids: TableGrid[];
+  duplicates: number;
+}
+
+/** 列冲突解决结果：selected 持久化后作为 TemplateOptions.chosen 传入 */
+export interface ResolveResult {
+  grid: TableGrid;
+  selected: FieldConflict;
+}
+
 export class ReviewOps {
   static readonly REVIEW_STATES: string[] = ['ok', 'pending', 'mismatch', 'duplicate', 'inferred'];
 
@@ -71,7 +83,7 @@ export class ReviewOps {
   }
 
   /** 跨网格去重：返回新网格数组（不修改入参）；仅处理模板网格 */
-  static dedupAcrossGrids(grids: TableGrid[]): { grids: TableGrid[]; duplicates: number } {
+  static dedupAcrossGrids(grids: TableGrid[]): DedupResult {
     const out: TableGrid[] = [];
     const seen: string[] = [];
     let duplicates = 0;
@@ -115,7 +127,8 @@ export class ReviewOps {
       }
       out.push(copy);
     }
-    return { grids: out, duplicates: duplicates };
+    const result: DedupResult = { grids: out, duplicates: duplicates };
+    return result;
   }
 
   /** 行去重键：全部单元格文本（表头行与无状态行返回 ''） */
@@ -156,7 +169,7 @@ export class ReviewOps {
    * 解决列冲突：移除该字段的冲突标记并返回选定结果（设备层应把 selected 持久化，
    * 重新识别时作为 TemplateOptions.chosen 传入，使解析真正按选定列进行）。
    */
-  static resolveConflict(grid: TableGrid, field: string, header: string): { grid: TableGrid; selected: FieldConflict } {
+  static resolveConflict(grid: TableGrid, field: string, header: string): ResolveResult {
     const remaining: FieldConflict[] = [];
     if (grid.conflicts !== undefined) {
       for (const c of grid.conflicts) {
@@ -170,7 +183,8 @@ export class ReviewOps {
       mode: grid.mode, warnings: grid.warnings, templateId: grid.templateId, columnKinds: grid.columnKinds, conflicts: remaining
     };
     const selected: FieldConflict = { field: field, candidates: [header] };
-    return { grid: copy, selected: selected };
+    const result: ResolveResult = { grid: copy, selected: selected };
+    return result;
   }
 
   static fieldLabel(field: string): string {

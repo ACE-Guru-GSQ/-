@@ -1,6 +1,7 @@
 package com.oitx.tableconverter.image
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.oitx.tableconverter.core.image.ColorRoles
 import com.oitx.tableconverter.core.model.TextItem
 import android.graphics.Matrix

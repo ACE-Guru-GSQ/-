@@ -26,7 +26,6 @@ compose {
                 packageVersion = "2.0.0"
                 description = "离线表格转换器：截图完全离线转换为可编辑 Excel"
                 vendor = "OITX"
-                license = "MIT"
                 windows {
                     upgradeUuid = "6f1c2b7e-3d4a-4c5b-8e9f-0a1b2c3d4e5f"
                     menuGroup = "OITX"

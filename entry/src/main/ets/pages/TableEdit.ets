@@ -352,18 +352,21 @@ struct TableEdit {
     const g = this.grid();
     const conflict = g.conflicts !== undefined && g.conflicts.length > 0 ? g.conflicts[0] : null;
     if (conflict !== null && conflict.candidates.length >= 2) {
-      const buttons: promptAction.Button[] = [];
+      const flat: promptAction.Button[] = [];
       for (const cand of conflict.candidates) {
         const b: promptAction.Button = {
           text: cand,
           color: palette().primary
         };
-        buttons.push(b);
+        flat.push(b);
       }
-      buttons.push({ text: '取消', color: palette().onSurfaceVariant } as promptAction.Button);
+      flat.push({ text: '取消', color: palette().onSurfaceVariant } as promptAction.Button);
       const ctx = getContext(this) as common.UIAbilityContext;
       try {
-        const res = await promptAction.showActionMenu({ title: '列冲突：请为「' + ReviewOps.fieldLabel(conflict.field) + '」选定一列', buttons: buttons });
+        const res = await promptAction.showActionMenu({
+          title: '列冲突：请为「' + ReviewOps.fieldLabel(conflict.field) + '」选定一列',
+          buttons: menuButtons(flat)
+        });
         if (res.index < 0 || res.index >= conflict.candidates.length) {
           return;
         }
@@ -839,4 +842,26 @@ struct TableEdit {
     }
     return palette().surface;
   }
+}
+
+/** 把按钮列表裁成 API 12 showActionMenu 要求的元组（最多 6 个；超出部分丢弃） */
+function menuButtons(list: promptAction.Button[]): [promptAction.Button, promptAction.Button?, promptAction.Button?,
+  promptAction.Button?, promptAction.Button?, promptAction.Button?] {
+  const b: promptAction.Button[] = list.length > 6 ? list.slice(0, 6) : list;
+  if (b.length >= 6) {
+    return [b[0], b[1], b[2], b[3], b[4], b[5]];
+  }
+  if (b.length === 5) {
+    return [b[0], b[1], b[2], b[3], b[4]];
+  }
+  if (b.length === 4) {
+    return [b[0], b[1], b[2], b[3]];
+  }
+  if (b.length === 3) {
+    return [b[0], b[1], b[2]];
+  }
+  if (b.length === 2) {
+    return [b[0], b[1]];
+  }
+  return [b[0]];
 }
