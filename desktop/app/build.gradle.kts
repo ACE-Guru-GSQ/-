@@ -24,7 +24,8 @@ compose {
                 targetFormats(TargetFormat.Msi)
                 packageName = "OfflineTableConverter"
                 packageVersion = "2.0.0"
-                description = "离线表格转换器：截图完全离线转换为可编辑 Excel"
+                // 可执行文件版本信息（jpackage 写入 exe 资源，使用 ASCII 以避免资源编码问题；中文说明见 README）
+                description = "Offline Table Converter - offline screenshot to Excel"
                 vendor = "OITX"
                 windows {
                     upgradeUuid = "6f1c2b7e-3d4a-4c5b-8e9f-0a1b2c3d4e5f"
