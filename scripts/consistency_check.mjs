@@ -242,7 +242,9 @@ ok(/pull_request/.test(deskWf) && /:shared:test/.test(deskWf) && /:app:test/.tes
   'Windows CI 必须在 pull_request 上运行核心测试、桌面测试、便携版与 MSI 打包');
 ok(/runs-on:\s*windows-2022/.test(deskWf), 'Windows 产物必须在 Windows 运行器上构建（jpackage 不支持交叉打包）');
 ok(/AppScope\/app\.json5/.test(deskWf) && /checksums-windows\.sha256/.test(deskWf), 'Windows CI 版本号必须来自 AppScope/app.json5 并产出 checksums-windows.sha256');
-ok(/release:[\s\S]*types:\s*\[published\]/.test(deskRelWf) && /gh release upload/.test(deskRelWf), 'windows-release.yml 必须在 Release 发布后追加产物');
+ok(/release:[\s\S]*types:\s*\[published\]/.test(deskRelWf) && /gh release upload/.test(deskRelWf), 'windows-release.yml 必须支持在 Release 发布后追加产物');
+ok(/gh workflow run windows-release\.yml/.test(relWf), 'release.yml 必须显式触发 windows-release.yml（GITHUB_TOKEN 创建的 Release 不会触发 release 事件）');
+ok(/actions:\s*write/.test(relWf) && /contents:\s*write/.test(relWf) && !/write-all/.test(relWf), 'release.yml 需要 contents: write 与 actions: write（后者仅用于 dispatch），且不得使用 write-all');
 ok(/contents:\s*write/.test(deskRelWf) && !/write-all/.test(deskRelWf), 'Windows 发布工作流权限仅限 contents: write');
 ok(!/--clobber/.test(deskRelWf), 'Windows 发布不得覆盖已有 Release 产物');
 ok(!fs.existsSync('android/core'), 'Kotlin 核心已迁移到仓库根 shared/，不得保留 android/core 副本（单一核心）');

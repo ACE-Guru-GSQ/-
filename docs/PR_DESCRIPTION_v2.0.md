@@ -38,3 +38,7 @@
 
 ## 合并与发布
 CI 全部通过后合并；`release.yml` 将创建 Tag `v2.0.0` 与 Release（HAP + APK），随后 `windows-release.yml` 追加便携 zip、MSI 与 `checksums-windows.sha256`。
+
+## 合并结果记录（合并后补记）
+- PR #7 共 10 个提交：首轮 CI 暴露 6 类真实问题（ArkTS 对象字面量类型 / `showActionMenu` 元组签名、`BitmapFactory` 导入缺失、Gradle 测试未传 golden 目录、字体 API、jpackage 不接受非 ASCII 描述与打包脚本路径），逐一修复后 `bff56f6` 四项检查全部通过，合并提交 `9a6a3f4`。
+- Release v2.0.0：HAP / APK / Windows 便携 zip / MSI 与两份 checksums 均已发布；SHA256 与完整记录见 `docs/FINAL_DELIVERY.md`。

@@ -1,5 +1,6 @@
-# Windows 正式发布：Release 发布后（release.yml 在 main 合并后创建 Tag 与 Release），在 Windows 上构建便携版与 MSI，
-# 上传到同一 Release（追加产物，不修改、不覆盖已有产物；同名产物已存在则跳过）。
+# Windows 正式发布：在 Windows 上构建便携版与 MSI，上传到同一 Release（追加产物，不修改、不覆盖已有产物；同名产物已存在则跳过）。
+# 触发方式：release.yml 在 Release 发布确认后显式 workflow_dispatch（release.yml 用 GITHUB_TOKEN 创建的 Release 不会再触发
+# release 事件，这是 GitHub 防递归的既定行为）；手动创建的 Release 仍可通过 release: published 触发；也可手动 dispatch 指定 Tag。
 # 版本号唯一来源：Tag 名（vX.Y.Z，由 release.yml 从 AppScope/app.json5 创建）。
 name: windows-release
 
