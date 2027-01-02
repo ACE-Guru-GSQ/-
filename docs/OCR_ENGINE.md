@@ -2,14 +2,17 @@
 
 ## 一、选型
 
-| 候选 | 结论 |
-| --- | --- |
-| **CoreVisionKit textRecognition（系统端侧）** | **v1 采用**。系统服务本地推理；应用零权限、零内置模型、包体最小 |
-| PaddleOCR / PP-OCR 轻量模型 | 备选（ROADMAP v2）：需 NDK 交叉编译推理库 + 内置模型（约 10MB+），用于系统 OCR 不可用/不符合离线口径时替换 |
-| Tesseract | 备选：中文效果与速度不如 PP-OCR，许可证兼容，暂不采用 |
+| 平台 | 引擎 | 结论 |
+| --- | --- | --- |
+| **HarmonyOS** | **CoreVisionKit textRecognition（系统端侧）** | **v1.2.0 沿用**。系统服务本地推理；应用零权限、零内置模型、包体最小 |
+| **Android** | **RapidOCR（onnxruntime 端侧）** | **v1.2.0 采用**（替代 v1.1.0 的 ML Kit）。复用 RapidAI 生态成熟原生实现：RapidOcrAndroidOnnxCompose 的 OcrLibrary AAR + PP-OCRv3 det/rec/cls 模型随 APK 打包，不自行移植 OCR 算法 |
+| HarmonyOS（后续） | PP-OCR / SLANet 经 MindSpore Lite | 研究完成（ONNX→.ms 转换已实证），未上线——见 [ONNX_HARMONYOS_RESEARCH.md](ONNX_HARMONYOS_RESEARCH.md) |
+| Tesseract | — | 备选：中文效果与速度不如 PP-OCR，许可证兼容，暂不采用 |
 
-选择系统端侧能力的决定性理由：应用零权限（连 INTERNET 都没有）且识别由系统服务
-在本机执行；同时以 `OcrService` 适配器隔离——任何时刻可替换为内置引擎而不动结构算法。
+选择理由：HarmonyOS 系统端侧能力零权限（连 INTERNET 都没有）且识别由系统服务
+在本机执行；Android 端 RapidOCR 与 PP-OCR 同属开源生态、许可证清晰（Apache-2.0，
+署名见 [THIRD_PARTY.md](../licenses/THIRD_PARTY.md)）；两平台均以适配器隔离（`OcrService` /
+`OcrEngine` 接口）——任何时刻可替换引擎而不动结构算法。
 
 ## 二、适配层设计（OcrService.ets + core/ocr/OcrResultNormalizer.ets）
 
@@ -30,6 +33,17 @@
   编辑界面顶部明确提示，建议人工核对；导出仍可用（用户编辑后）。
 - 决策入口统一在 `core/ocr/RecognitionLogic.buildPageGrid()`：降级 → 边框模式 → 无框模式 → 空结果，
   流水线与"重新识别"共用同一路径。
+
+## 二B、Android 端适配（v1.2.0：RapidOCR，复用成熟原生实现）
+
+- 实现：`android/app/src/main/java/com/oitx/tableconverter/ocr/RapidOcrEngine.kt`，包装
+  OcrLibrary 的 `OcrEngine.detect()`（PP-OCRv3 检测 + 识别，端侧 onnxruntime 推理，模型随 APK assets 打包）。
+  检测参数沿用 RapidOCR 默认值（boxScoreThresh 0.5 / boxThresh 0.3 / unClipRatio 1.6）。
+- 结果映射：detResult i 的四点框 + recResult i 的文本/字符置信度 → 本项目既有
+  `OcrRawPage`（行/词）模型，后续归一化与决策链路零改动；引擎异常时抛 `OcrException`，由上层走"识别失败"路径。
+- 表格结构：OCR 结果先送 RapidTable SLANet 模型（`core/rapidtable/`，算法移植自 RapidTable，
+  与 Python 参考实现做过差分验证），`RapidTableEngine.accept()` 门限不满足时回退几何算法（诚实回退，不静默采用低质量结构）。
+- 许可与署名：AAR、模型、Clipper、onnxruntime、OpenCV 见 [THIRD_PARTY.md](../licenses/THIRD_PARTY.md)。
 
 ## 三、识别前处理对 OCR 的影响
 

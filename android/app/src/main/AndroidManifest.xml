@@ -2,18 +2,12 @@
 <!--
   完全离线应用：不申请任何权限（包括 INTERNET），不申请存储/相机/媒体权限。
   - 相册：系统 Photo Picker（无需权限）；拍照：ACTION_IMAGE_CAPTURE + FileProvider（无需 CAMERA 权限）
-  - OCR：ML Kit 端侧文字识别，模型随 APK 打包
+  - OCR：RapidOCR（onnxruntime 端侧推理，PP-OCRv3 模型随 APK 打包，不联网）
+  - 表格结构：RapidTable SLANet 模型（assets 内，端侧推理）
+  - CI 校验最终 APK 合并清单不含任何权限
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-
-    <!--
-      ML Kit 依赖（transport-backend-cct）的清单会隐式合并 INTERNET / ACCESS_NETWORK_STATE 权限，
-      用于其自身指标上报。本应用完全离线，显式移除这两项权限：系统层面禁止任何网络访问，遥测无法发出。
-      CI 的 scripts/ci_verify_apk.sh 会校验最终 APK 不含 INTERNET 权限。
-    -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <application
         android:name=".App"

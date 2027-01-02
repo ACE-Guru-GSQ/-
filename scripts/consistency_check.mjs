@@ -1,5 +1,5 @@
 /**
- * 构建前一致性与离线审计校验（179 项）：
+ * 构建前一致性与离线审计校验：
  *  1. JSON5 配置可解析
  *  2. module.json5 资源引用存在性（$string/$color/$media/$profile）
  *  3. main_pages.json 与 pages/ 一致且含 @Entry
@@ -8,9 +8,11 @@
  *  6. 零第三方运行时依赖
  *  7. 零权限申请（完全离线）
  *  8. 网络类 API 静态扫描
+ *  9. 第三方复用资产完整性（RapidOCR AAR / SLANet 模型 SHA256、许可与来源文件）
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 let checks = 0;
 const errors = [];
@@ -175,15 +177,40 @@ ok(/ci_verify_apk\.sh/.test(androidWf), 'Android CI 必须执行 APK 验证脚�
 ok(/ci_verify_apk\.sh/.test(relWf) && /checksums\.sha256/.test(relWf) && /android-debug\.apk/.test(relWf), '发布工作流必须构建并附带 APK 与 checksums.sha256');
 const manifest = read('android/app/src/main/AndroidManifest.xml').replace(/<!--[\s\S]*?-->/g, '');
 const usesPermLines = manifest.split('\n').filter(l => /<uses-permission/.test(l));
-ok(usesPermLines.every(l => /tools:node="remove"/.test(l)), 'AndroidManifest 不得申请任何权限（仅允许 tools:node="remove" 的移除声明）');
-ok(!/uses-permission android:name="[^"]*INTERNET"(?![^>]*tools:node="remove")/.test(manifest), 'AndroidManifest 不得声明 INTERNET 权限');
-ok(/tools:node="remove"/.test(manifest) && /INTERNET/.test(manifest), 'AndroidManifest 应显式移除依赖隐式合并的 INTERNET 权限');
+ok(usesPermLines.length === 0, 'AndroidManifest 必须零 <uses-permission> 声明（完全离线；合并清单由 ci_verify_apk.sh 在产物层复核）');
+ok(!/INTERNET/.test(manifest), 'AndroidManifest 不得出现 INTERNET 权限声明');
 const appGradle = read('android/app/build.gradle.kts');
 ok(!/okhttp|retrofit|volley|play-services/.test(appGradle), 'Android 不得引入网络或 Play 服务依赖');
-ok(/text-recognition-chinese/.test(appGradle), 'Android 必须使用随包打包的端侧 OCR 模型');
+ok(/libs\/OcrLibrary-0\.1\.0-release\.aar/.test(appGradle), 'Android OCR 必须复用 RapidOcrAndroidOnnxCompose 的 OcrLibrary AAR（RapidOCR 原生实现，不得自行移植）');
+ok(/onnxruntime-android/.test(appGradle) && /org\.opencv:opencv/.test(appGradle), 'Android 必须引入 OcrLibrary 声明的运行时依赖 onnxruntime-android 与 OpenCV');
+ok(/noCompress \+= "onnx"/.test(appGradle), 'onnx 模型必须以不压缩形式打包（assets 流式直读）');
+ok(!/mlkit|text-recognition|com\.google\.ml\.kit/.test(appGradle), 'Android 不得再依赖 ML Kit（OCR 已由 RapidOCR 替代）');
 ok(/versionName = "([0-9]+\.[0-9]+\.[0-9]+)"/.test(appGradle), 'Android versionName 必须为语义化版本');
 const androidVersion = (appGradle.match(/versionName = "([0-9]+\.[0-9]+\.[0-9]+)"/) || [])[1];
 ok(androidVersion === (appJson.match(/"versionName"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+)"/) || [])[1], 'Android 与 HarmonyOS 版本号必须一致');
+
+// ---------- 11b. 第三方复用资产与许可（RapidOCR / RapidTable 复用策略守卫） ----------
+const sha256 = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+const slanetModel = 'models/table/ch_ppstructure_mobile_v2_SLANet.onnx';
+ok(fs.existsSync(slanetModel), '缺失表格结构模型: ' + slanetModel);
+if (fs.existsSync(slanetModel)) {
+  ok(sha256(slanetModel) === 'ddfc6c97ee4db2a5e9de4de8b6a14508a39d42d228503219fdfebfac364885e3',
+    'SLANet 模型 SHA256 必须与 RapidTable 官方登记值一致（来源 ModelScope RapidAI/RapidTable v2.0.0）');
+  checks++;
+}
+const ocrAar = 'android/app/libs/OcrLibrary-0.1.0-release.aar';
+ok(fs.existsSync(ocrAar), '缺失 RapidOCR AAR: ' + ocrAar);
+if (fs.existsSync(ocrAar)) {
+  ok(sha256(ocrAar) === '4c8e966f398c31d729d72b11c6b11c58d4aa70c245ad1edfc3bf9ea26658b633',
+    'OcrLibrary AAR SHA256 必须与登记值一致（来源 RapidAI/RapidOcrAndroidOnnxCompose release 0.1.0）');
+  checks++;
+}
+for (const f of ['licenses/Apache-2.0.txt', 'licenses/MIT.txt', 'licenses/THIRD_PARTY.md',
+  'models/table/README.md', 'docs/ONNX_HARMONYOS_RESEARCH.md']) {
+  ok(fs.existsSync(f), '缺失第三方许可/来源/研究文件: ' + f);
+}
+ok(read('licenses/Apache-2.0.txt').includes('Apache License') && read('licenses/Apache-2.0.txt').includes('Version 2.0, January 2004'), 'Apache-2.0 许可文本不完整');
+ok(read('licenses/MIT.txt').includes('MIT License') || read('licenses/MIT.txt').includes('Permission is hereby granted'), 'MIT 许可文本不完整');
 
 // ---------- 12. 密钥 / 私钥扫描（全仓库，排除构建产物） ----------
 const secretPattern = /ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}/;
@@ -195,7 +222,7 @@ function walkAll(dir) {
     const full = path.join(dir, name);
     const st = fs.statSync(full);
     if (st.isDirectory()) out.push(...walkAll(full));
-    else if (!/\.(png|jpg|jpeg|hap|apk|jar|zip|webp|abc)$/i.test(name)) out.push(full);
+    else if (!/\.(png|jpg|jpeg|hap|apk|jar|zip|webp|abc|onnx|aar)$/i.test(name)) out.push(full);
   }
   return out;
 }

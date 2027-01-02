@@ -28,6 +28,11 @@
 > 已通过 81 项 Node 测试、Python 交叉验证、TypeScript 严格静态检查与 200 项离线审计，
 > 已于 2027-01-02 在 GitHub Actions 真实编译通过（run 53248656167 / 53249129874，CompileArkTS + PackageHap），并随 Release v1.1.0 发布 HAP（795,604 字节）。模拟器/真机运行仍未验证。
 
+> **v1.2.0 复用改造轮状态**：HarmonyOS 端运行时代码零改动（仍为 CoreVisionKit + 几何表格还原，零权限、零第三方依赖），
+> 仅版本号升为 1.2.0（versionCode 10200）；Node 85 项测试与 228 项一致性审计通过，ArkTS 编译由 CI 执行。
+> Android 端 OCR 换用 RapidOCR（onnxruntime 端侧，模型随 APK 打包）、表格结构接入 RapidTable SLANet 模型，
+> 模拟器/真机运行两平台均仍未验证（RapidOCR 识别质量与 SLANet 还原效果需真机确认）。
+
 **编译验证状态（v1.0.0，2027-01-02）**：GitHub Actions 云端 Runner 已完成
 **真实 hvigor 编译并生成 HAP**（commandline-tools-linux-x64 5.0.5.200，hvigor 5.10.3，
 JDK 17；`hvigorw assembleHap` BUILD SUCCESSFUL；产物 entry-default-unsigned.hap

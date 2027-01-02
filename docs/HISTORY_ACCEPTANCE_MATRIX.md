@@ -12,7 +12,7 @@
 | 1 | 相册多选导入（系统选择器，无权限） | `service/PhotoImportService.ets` | `ui/MainActivity.kt`（`PickMultipleVisualMedia`） | 源码检查；CI 编译 | 源码检查 / 编译 | 通过（运行未验证） |
 | 2 | 拍照导入（系统相机，无权限） | `service/CameraImportService.ets` | `ui/MainActivity.kt`（`ACTION_IMAGE_CAPTURE` + FileProvider） | 源码检查；CI 编译 | 源码检查 / 编译 | 通过（运行未验证） |
 | 3 | 图像预处理（限幅、EXIF 8 向、去斜、灰度、Otsu、线检测） | `service/ImagePreprocessor.ets` + `core/image/ImageAlgorithms.ets` | `image/BitmapPreprocessor.kt` + `core/image/ImageAlgorithms.kt` | `tests/unit/ImageAlgorithms.test.ts`（10）；`ImageAlgorithmsTest.kt` | Node / Kotlin 单元测试 | 通过 |
-| 4 | 本地 OCR（端侧，无网络） | `service/OcrService.ets`（CoreVisionKit，init/release） | `ocr/MlKitOcrEngine.kt`（ML Kit 中文模型，随 APK 打包） | `OcrResultNormalizer.test.ts`（13）；`OcrResultNormalizerTest.kt` | Mock 接口测试 | 通过（真机识别质量未验证） |
+| 4 | 本地 OCR（端侧，无网络） | `service/OcrService.ets`（CoreVisionKit，init/release） | `ocr/RapidOcrEngine.kt`（RapidOCR/onnxruntime，PP-OCRv3 模型随 APK 打包；v1.2.0 替代 ML Kit） | `OcrResultNormalizer.test.ts`（13）；`OcrResultNormalizerTest.kt` | Mock 接口测试 | 通过（真机识别质量未验证） |
 | 5 | 有框表格还原 | `core/table/TableStructureEngine.ets` | `core/table/TableStructureEngine.kt` | `TableStructureEngine.test.ts`（8）；`OcrE2E.test.ts`；`TableStructureEngineTest.kt`、`OcrE2eTest.kt` | Node / Kotlin 单元测试 | 通过 |
 | 6 | 无框表格还原（列归属） | 同上 `buildFromFlow` | 同上 | 同上；`Pipeline.test.ts` | Node / Kotlin 单元测试 | 通过 |
 | 7 | 无坐标诚实降级（不伪造结构） | `core/ocr/RecognitionLogic.ets` | `core/ocr/RecognitionLogic.kt`、`pipeline/PipelineController.kt` | `RecognitionLogic.test.ts`（10）；`RecognitionLogicTest.kt`、`PipelineTest.kt`（无坐标降级） | Mock 接口测试 | 通过 |
@@ -24,12 +24,17 @@
 | 13 | 本地文件管理（导出副本） | `pages/Files.ets` | `ui/FilesActivity.kt` | 源码检查 | 源码检查 | 通过（运行未验证） |
 | 14 | 设置（清空历史 / 释放原图） | `pages/Settings.ets` | `ui/SettingsActivity.kt` | 源码检查；`HistoryStoreTest.kt`（clearSources/delete） | 源码检查 / Kotlin 单元测试 | 通过 |
 | 15 | Material Design 3 主题（深浅色） | `common/Theme.ets`、`common/UiKit.ets` | `res/values/themes.xml`（Material3 DayNight） | 源码检查 | 源码检查 | 通过（运行未验证） |
-| 16 | 完全离线与隐私（零权限、零网络、无遥测、数据本地） | `module.json5`（requestPermissions=[]） | `AndroidManifest.xml`（无 uses-permission） | `scripts/consistency_check.mjs`（213 项）；`scripts/ci_verify_apk.sh`（无 INTERNET）；密钥扫描 | 静态分析 | 通过 |
+| 16 | 完全离线与隐私（零权限、零网络、无遥测、数据本地） | `module.json5`（requestPermissions=[]） | `AndroidManifest.xml`（无 uses-permission） | `scripts/consistency_check.mjs`（228 项）；`scripts/ci_verify_apk.sh`（无 INTERNET）；密钥扫描 | 静态分析 | 通过 |
 | 17 | 自动化测试（算法 33 项 + 新增） | `tests/**`（85 项 Node） | `android/core/src/test`、`android/app/src/test`（JUnit4） | CI：`node tests/run.mjs`、`gradlew test` | Node / Kotlin 单元测试 | 通过 |
 | 18 | CI：HarmonyOS 真实编译 + HAP 验证 | `.github/workflows/harmonyos-build.yml` | — | v1.1.0 CI 通过（run 53248656167 / 53249129874） | ArkTS 真实编译 + HAP 结构验证 | 通过 |
 | 19 | CI：Android 真实编译 + APK 验证 | — | `.github/workflows/android-build.yml`、`scripts/ci_verify_apk.sh` | v1.1.0 CI 通过（run 53248656210 / 53249129910） | Gradle 真实编译 + APK 结构验证 | 通过 |
 | 20 | PR 合并 → 双平台 Release v1.1.0 + SHA256 复验 | `.github/workflows/release.yml` | 同左 | PR #3 已合并（16efda6）；Release v1.1.0 已发布并复验 SHA256 | — | 通过 |
 | 21 | 分支保护（必需检查含 Android） | GitHub 设置 | 同左 | 必需检查 3 项（含 Android） | — | 通过 |
+| 22 | Android 复用 RapidOCR 成熟原生实现（不自行移植 OCR） | — | `ocr/RapidOcrEngine.kt` + `libs/OcrLibrary-0.1.0-release.aar`（SHA256 校验） | `RapidOcrEngine` 源码检查；`OcrResultNormalizerTest.kt`；APK 内含 3 个 onnx 模型（`ci_verify_apk.sh`） | 源码检查 / Gradle 真实编译 / APK 结构验证 | 通过（识别质量需真机验证） |
+| 23 | RapidTable 表格结构模型复用（接入既有编辑与 XLSX 导出） | —（研究见行 24） | `core/rapidtable/`（TablePreprocess/TableStructureDecode/RapidTableEngine，算法移植自 RapidTable）；`pipeline/PipelineController.kt`（模型优先，accept 门限 + 几何回退）；模型 `models/table/ch_ppstructure_mobile_v2_SLANet.onnx`（SHA256=官方登记值） | `RapidTableCoreTest.kt`、`RapidTableModelTest.kt`（**SLANet 真模型推理，与 Python 参考实现差分验证**）、`PipelineTest.kt`（模型/回退/异常路径） | Kotlin 单元测试（含真模型推理） | 通过 |
+| 24 | HarmonyOS ONNX 模型复用与原生推理接口研究（不假设 AAR 可直接复用） | `docs/ONNX_HARMONYOS_RESEARCH.md`（onnxruntime 无 OHOS 官方目标 → MindSpore Lite 路径；4 个 ONNX→.ms 转换实测成功） | — | 研究报告 + 转换命令与产物 SHA256 可复现 | 研究（转换实证） | 完成（端侧推理未接入，需真机验证后才可上线） |
+| 25 | 第三方许可与署名（Apache-2.0/MIT/BSL-1.0，不删原作者署名） | `licenses/THIRD_PARTY.md`、`licenses/*.txt`（随 APK assets 分发） | 同左 | `scripts/consistency_check.mjs`（许可文件存在性与完整性、模型/AAR SHA256） | 静态分析 | 通过 |
+| 26 | 双平台 CI + 合并 + Release（v1.2.0；v1.1.0 Tag/Release 已存在，不覆盖） | `.github/workflows/release.yml`（版本号唯一来源 app.json5，Tag 已存在则跳过） | 同左 | PR 上 3 项必需检查 → 合并 → release.yml 自动发布 | ArkTS/Gradle 真实编译 + Release 结构验证 | 本文件随 PR 提交；最终 run 链接与产物 SHA256 见发布后的交付报告更新 |
 
 ## 二、v1.0.0 遗留缺陷复核（本轮修复）
 
@@ -45,8 +50,8 @@
 |---|---|---|---|
 | 无 INTERNET 权限 | ✔ requestPermissions=[] | ✔ Manifest 无 uses-permission | `consistency_check.mjs`；`aapt2 dump badging`（CI） |
 | 无网络访问代码 | ✔ | ✔ 无 HttpURLConnection/OkHttp | 网络 API 扫描；Manifest |
-| 无遥测 / 崩溃上报 | ✔ | ✔ | 依赖清单：androidx + material + exifinterface + mlkit |
+| 无遥测 / 崩溃上报 | ✔ | ✔ | 依赖清单：androidx + material + exifinterface + ocrlibrary + onnxruntime + opencv + logger（均为本地推理/工具库，无遥测组件） |
 | 用户数据本地存储 | ✔ filesDir | ✔ filesDir（私有） | `HistoryStore` |
-| OCR 端侧执行 | ✔ CoreVisionKit | ✔ ML Kit 模型随 APK 打包 | 依赖 `text-recognition-chinese`（bundled） |
-| 无第三方运行时依赖（HarmonyOS） | ✔ dependencies={} | —（Android 使用 AndroidX/ML Kit，均为本地库） | `oh-package.json5` |
+| OCR 端侧执行 | ✔ CoreVisionKit | ✔ RapidOCR 模型随 APK 打包（onnxruntime 端侧推理） | AAR assets 内 3 个 onnx 模型；`licenses/THIRD_PARTY.md`（随 APK assets 分发） |
+| 无第三方运行时依赖（HarmonyOS） | ✔ dependencies={} | —（Android 第三方均为端侧推理/工具库，署名与许可证见 `licenses/THIRD_PARTY.md`） | `oh-package.json5` |
 | 无 Token / 私钥入库 | ✔ | ✔ | 密钥扫描无发现 |

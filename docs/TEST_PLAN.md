@@ -61,23 +61,31 @@ EXIF 8 种方向映射（含 8=270° 修正）、限幅缩放、BT.601 灰度权
 
 ## 三、已执行：静态审计与设备层类型检查
 
-- `requestPermissions: []`（无任何权限，含 INTERNET）、零第三方依赖、网络 API/密钥扫描 ✔（`scripts/consistency_check.mjs`，200 项，
-  含本轮修复项的结构性回归守卫与 CI 工作流不变量）
+- `requestPermissions: []`（无任何权限，含 INTERNET）、零第三方依赖、网络 API/密钥扫描 ✔（`scripts/consistency_check.mjs`，228 项，
+  含本轮修复项的结构性回归守卫、CI 工作流不变量与第三方复用资产守卫——SLANet 模型 / OcrLibrary AAR 的 SHA256、许可文件完整性、ML Kit 回归禁止）
 - 设备层（core/service/entryability，23 个模块）TypeScript 严格类型检查通过（`scripts/typecheck_services.mjs` + `tests/arkts-check/kits.d.ts`）。
   说明：这是**静态分析**，不替代 ArkTS 真实编译；@kit 声明为按官方文档整理的最小声明。
 
 ## 三点五、已执行：Android（Kotlin）测试
 
-- `android/core`（纯 Kotlin，HarmonyOS core 算法移植）：88 项 JUnit4 测试镜像 Node 测试（ValueParser 13、TableStructureEngine 8、
+- `android/core`（纯 Kotlin，HarmonyOS core 算法移植 + RapidTable 复用）：96 项 JUnit4 测试（ValueParser 13、TableStructureEngine 8、
   EditOps 9、MultiImagePlanner 4、RecognitionLogic 10、XlsxWriter 6、XlsxRobustness 6、HistoryCodec 7、OcrResultNormalizer 13、
-  ImageAlgorithms 10、OcrE2E 2）；TS ↔ Kotlin 随机差分比对 0 处不一致；生成的 8 个 XLSX 样本经 `scripts/verify_xlsx.py` 全部通过。
-- `android/app`：11 项 JUnit4 测试 —— 识别流水线（OCR 测试替身：成功有框/空文本/无坐标降级/引擎异常保持批次顺序/取消清理任务目录/延迟阶段回调）
-  与历史存储（往返、路径穿越拒绝、索引损坏重建、残留目录清理、删除与释放原图）。
-- 本地真实构建：`gradlew :core:test :app:testDebugUnitTest assembleDebug lint` BUILD SUCCESSFUL，APK 经 `scripts/ci_verify_apk.sh` 验证通过。
+  ImageAlgorithms 10、OcrE2E 2、**RapidTableCoreTest 6**（词表合并/解码/逻辑坐标/IoU 匹配/accept 门限）、
+  **RapidTableModelTest 2**（SLANet 真模型推理：合成表格差分冻结期望 + 空白图不崩溃））；
+  TS ↔ Kotlin 随机差分比对 0 处不一致；生成的 8 个 XLSX 样本经 `scripts/verify_xlsx.py` 全部通过。
+- **SLANet 差分验证**：同一合成表格图（800×680）上 Kotlin 移植与 RapidTable 官方 Python 参考实现（rapid-table 3.0.2 + onnxruntime）
+  输出完全一致（3 行 × 4 列、首行 colspan=4、score≈0.977），期望已冻结进 `RapidTableModelTest`（防止移植回归）。
+- `android/app`：14 项 JUnit4 测试 —— 识别流水线（OCR 测试替身：成功有框/空文本/无坐标降级/引擎异常保持批次顺序/取消清理任务目录/延迟阶段回调
+  /表格模型采纳/模型异常回退/模型低分回退）与历史存储（往返、路径穿越拒绝、索引损坏重建、残留目录清理、删除与释放原图）。
+- 本地真实构建：`gradlew :core:test :app:testDebugUnitTest assembleDebug lint` BUILD SUCCESSFUL，APK 经 `scripts/ci_verify_apk.sh` 验证通过
+  （debug 签名、包名正确、合并清单零权限、包内 5 个模型文件：SLANet + PP-OCRv3 det/rec/cls + 词表）。
 
 ## 四、CI
 
-GitHub Actions `core-tests.yml`（job `node-tests`）：Node 24 运行 `node tests/run.mjs`（全部单元/集成测试 + 独立验证 + 类型检查）+ 一致性审计（push/PR 触发）；`harmonyos-build.yml`（job `HarmonyOS hvigor assembleHap`）执行 ArkTS 真实编译。v1.1.0 审计提交的 CI 结果见 FINAL_AUDIT_REPORT.md。
+GitHub Actions `core-tests.yml`（job `node-tests`）：Node 24 运行 `node tests/run.mjs`（全部单元/集成测试 + 独立验证 + 类型检查 + 228 项一致性审计）；
+`harmonyos-build.yml`（job `HarmonyOS hvigor assembleHap`）执行 ArkTS 真实编译；`android-build.yml`（job `Android gradle assembleDebug`）
+执行 Kotlin 测试 + assembleDebug + lint + APK 验证 + Kotlin XLSX 样本交 Python 独立验证；`release.yml` 在 main 合并后构建双平台产物并发布
+（Tag/版本号唯一来源 `AppScope/app.json5`，已存在的 Tag 自动跳过）。各轮 CI 结果见 FINAL_DELIVERY.md / FINAL_AUDIT_REPORT.md。
 
 ## 五、待真机/模拟器执行（不伪造结果，如实标注）
 

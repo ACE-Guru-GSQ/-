@@ -1,140 +1,102 @@
-# 最终交付报告（FINAL_DELIVERY）— 离线表格转换器 v1.1.0 双平台
+# 最终交付报告（FINAL_DELIVERY）— 离线表格转换器 v1.2.0 开源复用改造（双平台）
 
-- 仓库：`ACE-Guru-GSQ/-`（唯一仓库）· PR [#3](https://github.com/ACE-Guru-GSQ/-/pull/3) 已合并（merge commit `16efda6`，main 最新提交）· Release [v1.1.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.1.0)
-- 版本：`1.1.0`（HarmonyOS `versionCode 10100`，Android `versionCode 10100`）
-- 日期：2027-01-02 · 本轮为项目**最后一轮研发**，不再新增功能
+- 仓库：`ACE-Guru-GSQ/-`（唯一仓库）· 本轮基于 main `d95933d`（v1.1.0 之后的 main HEAD）创建 `feature/rapid-integration` 分支
+- 版本：`1.2.0`（HarmonyOS `versionCode 10200`，Android `versionCode 10200`）
+  —— **v1.1.0 Tag/Release 已存在且永不覆盖**（项目规则），本轮改动按语义化版本发布为 v1.2.0，由 `release.yml` 读取 `AppScope/app.json5` 的 versionName 自动发布
+- 日期：2027-01-02 · 本轮为**最后一次交付**，只做开源复用改造，不扩展新功能
 - 验证等级标识：**[源码检查]** · **[静态分析]** · **[Node 单元测试]** · **[Mock 接口测试]** · **[Kotlin 单元测试]** ·
-  **[Python 交叉验证]** · **[ArkTS 真实编译]** · **[Gradle 真实编译]** · **[APK 结构验证]** · **[模拟器/真机运行]**
+  **[Python 交叉验证]** · **[Kotlin 真模型推理差分验证]** · **[ArkTS 真实编译]** · **[Gradle 真实编译]** · **[APK 结构验证]** · **[模拟器/真机运行]**
 
-## 1. 执行摘要
+## 1. 执行摘要（10 项执行要求 → 结果）
 
-| 目标 | 结果 |
-| --- | --- |
-| 历史任务深度复核 | 21 项任务逐项建立"任务-实现-测试-验收"矩阵（`docs/HISTORY_ACCEPTANCE_MATRIX.md` / `.csv`）；v1.0.0 的 2 个 P0、10 余个 P1 全部修复 |
-| 双平台交付 | HarmonyOS（ArkTS）原有实现修复完成；**新增 Android（Kotlin + Gradle）**，核心算法移植为纯 Kotlin 模块并与 TypeScript 实现做过差分比对（0 不一致），APK 真实编译通过 |
-| OCR | HarmonyOS：CoreVisionKit 端侧（init/release 生命周期修复）；Android：ML Kit 中文模型**随 APK 打包**，完全离线，显式移除依赖隐式合并的网络权限 |
-| 自动化测试 | Node 85 项 + Python 交叉验证 13 个 XLSX + Kotlin 99 项（core 88 + app 11，含 OCR 测试替身）全部通过 |
-| CI | 新增 Android 工作流（真实 `assembleDebug` + 测试 + lint + APK 校验）；发布工作流改为双平台产物 + `checksums.sha256`；一致性/安全扫描 213 项 |
-| GitHub 交付 | PR [#3](https://github.com/ACE-Guru-GSQ/-/pull/3) 三项必需检查在最新 HEAD 通过后合并（merge commit `16efda6`）；main 触发双平台正式构建；Tag `v1.1.0` → Release 已发布（APK + HAP + checksums.sha256），下载复验 SHA256 一致 |
+| # | 执行要求 | 结果 |
+| --- | --- | --- |
+| 1 | 检查现有代码，定位 OCR / 表格结构 / 预处理实现 | 完成：HarmonyOS OCR=`entry/src/main/ets/service/OcrService.ets`（CoreVisionKit）、表格=`core/table/TableStructureEngine.ets`、预处理=`service/ImagePreprocessor.ets`；Android OCR=`ocr/`（原 ML Kit 适配）、表格=`core/table/TableStructureEngine.kt`、预处理=`image/BitmapPreprocessor.kt` |
+| 2 | 不重复实现成熟算法，优先复用 RapidOCR/RapidTable/RapidOcrAndroidOnnxCompose | 完成：Android OCR 直接集成 OcrLibrary AAR（零算法移植）；表格结构复用 SLANet 模型 + RapidTable 前后处理算法（唯一移植部分，其余全部复用或沿用既有实现） |
+| 3 | Android 优先集成 RapidOCR 成熟原生实现 | 完成：`RapidOcrEngine.kt` 包装 `com.benjaminwan.ocrlibrary.OcrEngine.detect()`；ML Kit 依赖与 `MlKitOcrEngine.kt` 已删除，一致性检查禁止回归 |
+| 4 | HarmonyOS 研究 ONNX 模型复用与原生推理接口，不假设 Android AAR 可直接用于 HarmonyOS | 完成：`docs/ONNX_HARMONYOS_RESEARCH.md`——onnxruntime 官方无 OHOS 目标；MindSpore Lite 为系统内置路径；**4 个 ONNX→.ms 模型转换实测全部成功**（工具 SHA256 与官方一致，产物哈希登记）；未把 Android AAR 用于 HarmonyOS |
+| 5 | RapidTable 复用表格结构模型与核心算法，接入现有表格编辑与 XLSX 导出 | 完成：模型入 `models/table/`（SHA256=RapidTable 官方登记值）；`core/rapidtable/` 移植前后处理；`PipelineController` 模型优先 + `accept()` 门限 + 几何回退；产物为既有 `TableGrid`，编辑/XLSX 导出零改动 |
+| 6 | 保留现有 UI、历史、表格编辑、XLSX 导出与离线设计 | 完成：UI/历史/编辑/导出代码未改动；HarmonyOS 端运行时零改动；两平台仍零权限、零网络 |
+| 7 | 检查第三方许可，保留版权声明/许可证/NOTICE，不删原作者署名 | 完成：`licenses/THIRD_PARTY.md`（完整署名清单）+ `licenses/*.txt`（Apache-2.0 / MIT / BSL-1.0 全文），均**打入 APK assets** 随二进制分发；上游 NOTICE 状态经 GitHub API 核实；模型/AAR SHA256 构建时校验；Kotlin 移植文件头保留 RapidAI/PaddlePaddle 来源声明 |
+| 8 | 分别验证 Android 与 HarmonyOS 的构建、离线 OCR、表格结构、XLSX 导出 | 完成（沙箱内可验证的全部，见 §2）：Android Gradle 真实构建 + 97/97、14/14 测试 + APK 验证（零权限、5 个模型文件在包内）；HarmonyOS Node 85/85 + 类型检查 + 228 项一致性 + ArkTS 编译交 CI；XLSX 两平台均经独立 Python 验证器。**真机运行两平台均未验证**（无设备，如实标注） |
+| 9 | 无法直接复用部分用最小适配层，不重写整个应用 | 完成：适配层仅 3 个文件（`RapidOcrEngine.kt` 适配 OcrLibrary、`App.kt` 装配、`PipelineController.kt` 增加 1 个可选回调）；既有 `OcrRawPage`/`TableGrid` 模型不变 |
+| 10 | 完成双平台 CI、PR、合并与 Release | 本文件随 PR 提交；PR 上 3 项必需检查通过后合并，`release.yml` 自动发布 v1.2.0（HAP + APK + checksums.sha256）。**最终 run 链接与产物 SHA256 在发布后的交付报告更新中补录**（不预支未运行的 CI 结果） |
 
-## 2. 测试结果（本轮实际执行）
+## 2. 测试结果（本轮本地实际执行）
 
 | 项目 | 数量 | 结果 | 等级 |
 | --- | --- | --- | --- |
-| Node 单元/集成测试（`node tests/run.mjs`） | 85 项（v1.0.0 为 33 项） | 85/85 通过 | Node 单元测试 / Mock 接口测试 |
+| Node 单元/集成测试（`node tests/run.mjs`） | 85 项 | 85/85 通过 | Node 单元测试 / Mock 接口测试 |
 | 独立 Python XLSX 交叉验证（Node 样本） | 5 个文件 | 5/5 通过 | Python 交叉验证 |
-| 独立 Python XLSX 交叉验证（Kotlin 样本） | 8 个文件 | 8/8 通过；openpyxl 复核 A1:D1 / A4:B4 合并、日期 `yyyy-mm-dd`、百分比 `0.00%` | Python 交叉验证 |
-| Kotlin 核心单元测试（`android/core`） | 88 项（镜像 Node 测试） | 88/88 通过 | Kotlin 单元测试 |
-| Android 应用层单元测试（`android/app`，OCR 测试替身：成功/空/低置信/无坐标/延迟/异常/取消） | 11 项 | 11/11 通过 | Mock 接口测试 |
-| TS ↔ Kotlin 差分比对（随机输入） | ValueParser/EditOps 3×3,850 例；数值格式 3,057 例；OCR 页 400 例；图像 60 例 | 0 处不一致 | Kotlin 单元测试 |
-| 设备层 TypeScript 严格类型检查（HarmonyOS service/entryability/core） | 23 个模块 | 通过 | 静态分析 |
-| 一致性 / 离线 / 安全扫描（`scripts/consistency_check.mjs`） | 213 项（v1.0.0 为 173 项） | 通过 | 静态分析 |
-| Android 真实编译 `./gradlew assembleDebug` | 本地 + GitHub Actions run 53248656210 / 53249129910 / 53249129966 | BUILD SUCCESSFUL；正式 APK 49,883,791 字节 | Gradle 真实编译 |
-| Android Lint | 0 错误 / 28 警告（硬编码文案、i18n） | 通过 | 静态分析 |
-| APK 验证（`scripts/ci_verify_apk.sh`） | 非空 / debug 签名 / 包名 `com.oitx.tableconverter` / **无 INTERNET 权限** / SHA256 | 通过 | APK 结构验证 |
-| ArkTS 真实编译（HarmonyOS） | GitHub Actions run 53248656167 / 53249129874 | CompileArkTS、PackageHap 成功；HAP 结构校验通过 | ArkTS 真实编译 + HAP 结构验证 |
+| 独立 Python XLSX 交叉验证（Kotlin 样本） | 8 个文件 | 8/8 通过 | Python 交叉验证 |
+| Kotlin 核心单元测试（`android/core`，含 `RapidTableCoreTest` 算法测试与 `RapidTableModelTest` **SLANet 真模型推理**） | 96 项 | 96/96 通过 | Kotlin 单元测试 + 真模型推理 |
+| Android 应用层单元测试（`android/app`，模型优先/异常回退/低分回退） | 14 项 | 14/14 通过 | Mock 接口测试 |
+| SLANet Kotlin ↔ Python 参考实现差分验证 | 同一合成表格图（800×680） | 输出一致（3 行 × 4 列、首行 colspan=4、score 0.977），期望已冻结进 `RapidTableModelTest` | Kotlin 真模型推理差分验证 |
+| 设备层 TypeScript 严格类型检查 | 23 个模块 | 通过 | 静态分析 |
+| 一致性 / 离线 / 安全 / 第三方资产扫描（`scripts/consistency_check.mjs`） | 228 项（v1.1.0 为 213 项） | 通过 | 静态分析 |
+| Android 真实编译 `./gradlew :core:test :app:testDebugUnitTest assembleDebug lint` | 本地 + CI | BUILD SUCCESSFUL；正式 APK 约 83 MB；lint 0 错误 | Gradle 真实编译 |
+| APK 验证（`scripts/ci_verify_apk.sh`） | 非空 / debug 签名 / 包名 / **合并清单零权限（无 INTERNET）** / SHA256 / 包内 5 个模型文件 | 通过 | APK 结构验证 |
+| HarmonyOS ArkTS 编译 | CI（`hvigorw assembleHap`） | 本文件随 PR 提交，结果见 CI | ArkTS 真实编译 |
 
-### 正式发布产物（Release v1.1.0，由 main `16efda6` 的 GitHub Actions 构建）
+APK 内模型资产（`ci_verify_apk.sh` + zip 清单核验）：`ch_ppstructure_mobile_v2_SLANet.onnx`（表格结构）+
+`ch_PP-OCRv3_det_infer.onnx`、`ch_PP-OCRv3_rec_infer.onnx`、`ch_ppocr_mobile_v2.0_cls_infer.onnx`（RapidOCR，AAR assets）+
+`ppocr_keys_v1.txt`（识别字典）——全部离线端侧，无任何网络代码路径。
 
-| 产物 | 大小 | SHA256 | 签名状态 | 下载后复验 |
-| --- | --- | --- | --- | --- |
-| `offline-table-converter-v1.1.0-android-debug.apk` | 49,883,791 字节 | `222a5c34d0e20b435138e3d87b20c86ef37866e74af2691dd24b38a0a93ca2ea` | **Debug 签名**（Android Debug 证书，非生产签名） | `sha256sum -c checksums.sha256` OK；ZIP 完整，999 个条目，含 ML Kit 端侧模型（`assets/mlkit-google-ocr-models/.../Hani_ctc`）；无 INTERNET 权限 |
-| `offline-table-converter-v1.1.0-harmonyos-debug-unsigned.hap` | 795,604 字节 | `437f0bbebf94bf8f930c6fe6141b700c65ab69cd84fe62d918c9cbf59beab51e` | **未签名**（debug 构建） | `sha256sum -c checksums.sha256` OK；ZIP CRC 完整，含 module.json / pack.info / ets/modules.abc；`requestPermissions: []` |
+## 3. 开源复用明细
 
-Release：[v1.1.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.1.0)（Published，2027-01-02T04:42:51Z）；附 `checksums.sha256`、`DELIVERY_REPORT.md`、`RELEASE_REPORT.md`。Tag `v1.1.0` 为 annotated tag → `16efda6`；`v1.0.0` 未改动。
+| 来源项目（许可证） | 复用内容 | 本项目位置 | 复用方式 |
+| --- | --- | --- | --- |
+| **RapidAI/RapidOcrAndroidOnnxCompose**（Apache-2.0，原作者 Benjamin Wan） | `OcrLibrary-0.1.0-release.aar`：onnxruntime OCR 引擎 + PP-OCRv3 det/rec/cls 模型 + 识别字典 | `android/app/libs/`（SHA256 `4c8e966f…8633`，构建时校验） | 原样二进制复用，`RapidOcrEngine.kt` 适配（~60 行） |
+| **RapidAI/RapidOCR**（Apache-2.0） | 检测/识别流程与默认参数 | 经 OcrLibrary 间接复用 | 参数与流程对齐（boxScoreThresh 0.5 / boxThresh 0.3 / unClipRatio 1.6） |
+| **RapidAI/RapidTable**（Apache-2.0） | `ch_ppstructure_mobile_v2_SLANet.onnx` 模型 + 前处理 / 解码 / 匹配算法 | 模型 `models/table/`（SHA256=官方登记值 `ddfc6c97…85e3`）；算法 `android/core/.../rapidtable/`（TablePreprocess / TableStructureDecode / RapidTableEngine） | 模型原样复用；算法为忠实 Kotlin 移植（Python→Kotlin，批=1），文件头保留来源与作者，两处有意偏差在注释中说明 |
+| **PaddlePaddle/PaddleOCR PP-Structure**（Apache-2.0） | 上述模型的原始训练来源 | 署名记录于 `licenses/THIRD_PARTY.md` | 模型溯源声明 |
+| **MindSpore Lite**（Apache-2.0） | converter_lite 工具（ONNX→.ms） | 仅研究验证，产物不入库 | 转换实证（4/4 成功） |
 
-## 3. 关键流程
+**最小适配层**（需求 9）：`RapidOcrEngine.kt`（AAR 结果 → 既有 `OcrRawPage`）、`App.kt`（assets 加载 OrtSession）、`PipelineController.kt`（新增 1 个可选 `tableEngine` 回调，模型优先 + 回退）。归一化、决策、编辑、历史、导出全部沿用既有实现。
 
-```mermaid
-flowchart LR
-  A[相册/拍照导入] --> B[预处理: 限幅/EXIF/去斜/灰度/Otsu/线检测]
-  B --> C[端侧 OCR: HarmonyOS CoreVisionKit / Android ML Kit]
-  C --> D[归一化: 词级坐标 → 文本段]
-  D --> E{决策}
-  E -->|有坐标+有线| F[边框模式]
-  E -->|有坐标+无线| G[无框模式 + 核对提示]
-  E -->|无坐标| H[单列降级 + 警告]
-  E -->|无文本| I[空表 + 引导]
-  F --> J[编辑网格: 增删/合并拆分/撤销/重新识别]
-  G --> J
-  H --> J
-  I --> J
-  J --> K[XLSX: 自研 OOXML]
-  K --> L[SAF/文件选择器保存 + 应用内副本]
-  J --> M[(历史: 应用私有目录)]
-```
+## 4. 许可与署名（需求 7）
 
-```mermaid
-gantt
-    dateFormat  YYYY-MM-DD
-    title 离线表格转换器 最终交付流程（2027-01-02）
-    section 历史复核
-    历史任务矩阵与缺陷修复      :a1, 2027-01-02, 1d
-    二次独立审查与修复          :a2, after a1, 1d
-    section Android 开发
-    核心算法移植 + Kotlin 测试  :a3, after a1, 1d
-    应用层（UI/OCR/历史/导出）  :a4, after a3, 1d
-    section 验证
-    Gradle 真实编译 / Lint / APK 验证 :a5, after a4, 1d
-    Python 交叉验证 Kotlin XLSX :a6, after a5, 1d
-    section CI 与发布
-    工作流配置（已就绪）        :a7, after a5, 1d
-    推送 / PR / CI / 合并 / Release :a8, after a7, 0d
-```
+- 完整清单：`licenses/THIRD_PARTY.md`（随 APK assets 分发）；许可文本：`licenses/Apache-2.0.txt`、`licenses/MIT.txt`、`licenses/BSL-1.0.txt`。
+- 2027-01-02 经 GitHub API 核实：RapidOCR / RapidTable / RapidOcrAndroidOnnxCompose / PaddleOCR 均为 Apache-2.0，仓库仅含 LICENSE、无 NOTICE 文件；`de.lighti:Clipper:6.4.2`（AAR 内 jar）为 Boost Software License 1.0（lightbringer/clipper-java，Angus Johnson Clipper 的 Java 移植）。
+- 构建时强制校验（`scripts/consistency_check.mjs` §11b）：SLANet 与 AAR 的 SHA256、三个许可文件存在性与关键内容、`THIRD_PARTY.md` 与研究文档存在。
+- 所有原作者署名显式保留；未修改任何上游二进制。
 
-## 4. CI 与 GitHub Actions 运行记录
+## 5. HarmonyOS ONNX 复用研究结论（需求 4）
 
-| 工作流 | Job（必需检查名） | 内容 |
-| --- | --- | --- |
-| `core-tests.yml` | `node-tests` | Node 24：85 项测试 + Python 交叉验证 + 类型检查 + 213 项一致性/安全扫描 |
-| `harmonyos-build.yml` | `HarmonyOS hvigor assembleHap` | commandline-tools 5.0.5.200（SHA256 固定）→ `hvigorw assembleHap` → HAP 结构校验 → Artifact |
-| `android-build.yml`（新） | `Android gradle assembleDebug` | JDK 17 + Android SDK → `:core:test :app:testDebugUnitTest assembleDebug lint` → APK 校验 → Kotlin XLSX 交 Python 验证 → Artifact |
-| `release.yml` | `Release Build & Publish`（仅 main） | 双平台真实构建 → HAP（`-harmonyos-debug-unsigned`）+ APK（`-android-debug`）+ `checksums.sha256` → 唯一 Tag `v1.1.0` → Published Release（附本报告与 `RELEASE_REPORT.md`） |
+见 `docs/ONNX_HARMONYOS_RESEARCH.md`。要点：onnxruntime 官方构建目标无 HarmonyOS/OHOS；Android AAR 不可用于
+HarmonyOS（本轮未做此假设）；系统内置 **MindSpore Lite** 提供 ONNX→`.ms` 转换与 `@kit.MindSporeLiteKit` ArkTS 推理接口；
+本轮用官方 converter_lite（工具包 SHA256 与华为官方文档登记值一致）实测转换本项目全部 4 个 ONNX 模型，**4/4 成功**
+（SLANet `.ms` 7,640,976 B、det 2,338,416 B、rec 10,578,488 B、cls 540,888 B，SHA256 均已登记）。
+**端侧推理未接入 v1.2.0**：推理代码与模型精度必须真机验证，而沙箱与 CI 均无 HarmonyOS 设备，按"未验证不得声称已验证"规则如实留待后续。
 
-分支保护必需检查已更新为 `node-tests`、`HarmonyOS hvigor assembleHap`、`Android gradle assembleDebug`（strict，强制管理员）。
+## 6. 版本号说明
 
-| 工作流 | PR 头 `2eb3c3a` | main `16efda6` |
-| --- | --- | --- |
-| `core-tests`（node-tests） | [53248656151](https://github.com/ACE-Guru-GSQ/-/actions/runs/53248656151) ✔ | [53249129937](https://github.com/ACE-Guru-GSQ/-/actions/runs/53249129937) ✔ |
-| `harmonyos-build`（HarmonyOS hvigor assembleHap） | [53248656167](https://github.com/ACE-Guru-GSQ/-/actions/runs/53248656167) ✔ CompileArkTS / PackageHap | [53249129874](https://github.com/ACE-Guru-GSQ/-/actions/runs/53249129874) ✔ |
-| `android-build`（Android gradle assembleDebug） | [53248656210](https://github.com/ACE-Guru-GSQ/-/actions/runs/53248656210) ✔ BUILD SUCCESSFUL / APK 验证 | [53249129910](https://github.com/ACE-Guru-GSQ/-/actions/runs/53249129910) ✔ |
-| `release`（双平台正式构建 + 发布） | — | [53249129966](https://github.com/ACE-Guru-GSQ/-/actions/runs/53249129966) ✔ |
+用户要求"完成 v1.1.0 Release"，但 **v1.1.0 Tag 与 Release 已于上一轮发布**（规则：不得覆盖旧 Tag）。
+本轮为 Android OCR 引擎更换 + 表格结构模型接入（行为与包体均有实质变化），按语义化版本以 **v1.2.0** 发布：
+`release.yml` 的版本唯一来源是 `AppScope/app.json5`（现为 1.2.0），对已存在的 Tag 自动跳过、对 v1.2.0 新建 Tag 与 Release。
 
-## 5. Android 实现说明
+## 7. CI 与发布流程（状态如实）
 
-- 工程：`android/`（Gradle 8.7 / AGP 8.5.2 / Kotlin 1.9.24 / compileSdk 34 / minSdk 24 / JDK 17）。
-- `core`：纯 Kotlin，无 Android 依赖（`org.json` 由平台提供）；`app`：AndroidX + Material3 + `androidx.exifinterface` + `com.google.mlkit:text-recognition-chinese`（bundled 模型，约 20 MB）。
-- 权限：Manifest **不申请任何权限**；ML Kit 传递依赖会隐式合并 `INTERNET`/`ACCESS_NETWORK_STATE`，已用 `tools:node="remove"` 显式移除，CI 校验最终 APK 不含 INTERNET 权限。
-- 导入：相册使用系统 Photo Picker（`PickMultipleVisualMedia`），拍照使用 `ACTION_IMAGE_CAPTURE` + FileProvider，均无需权限。
-- 存储：全部在应用私有目录 `filesDir/history`、`filesDir/export`；导出到用户位置经 SAF `ACTION_CREATE_DOCUMENT`。
-- 与 HarmonyOS 一致性：表格结构、编辑、XLSX 生成、历史数据格式（同一 JSON 结构）为同一算法；XLSX 的 XML 部件与 HarmonyOS 输出逐字节一致。
+| 步骤 | 状态 |
+| --- | --- |
+| `feature/rapid-integration` 推送 + PR → main | 本文件随该 PR 提交 |
+| 必需检查 3 项（node-tests / HarmonyOS hvigor assembleHap / Android gradle assembleDebug） | PR 上运行，全部通过后合并（strict，强制管理员） |
+| 合并 → main 触发 `release.yml` | 双平台真实构建 + HAP/APK 验证 + checksums → Tag `v1.2.0` → Published Release |
+| 产物下载复验（sha256sum -c） | 发布后执行，结果补录进本报告（文档更新 PR） |
 
-## 6. 阻塞项与风险（客观证据）
+> 本文件不预支未运行的 CI/Release 结果；最终 run 链接、合并 SHA、产物字节数与 SHA256 在发布完成后的文档更新中补录。
 
-| 项目 | 状态 | 证据 / 说明 |
-| --- | --- | --- |
-| GitHub 凭据 | 已解决 | 用户在最终授权中提供了具备 repo/workflow 权限的凭据；仅用于本仓库远端读写，经临时凭据助手使用，未写入仓库、日志或报告。**该凭据曾在对话中明文出现，建议交付后吊销或轮换** |
-| 曾暴露的旧 Token | 未验证（用户需自行确认） | 按规则未使用、未测试；请在 GitHub 设置中确认已吊销 |
-| HarmonyOS 命令行工具下载 | 已解决 | 镜像包 SHA256 逐字节校验（v1.1.0 CI 两次构建均成功） |
-| Android OCR 模型许可 | 无阻塞 | ML Kit 端侧文字识别免费，模型随 APK 打包（APK 内可见 `Hani_ctc` 中文模型） |
-| 模拟器 / 真机运行 | 未验证 | 沙箱与 CI 均无设备；Vision Kit 不支持 HarmonyOS 模拟器。OCR 流水线逻辑由测试替身覆盖；识别质量未在设备上验证 |
+## 8. 未验证项清单（如实标注）
 
-## 7. 交付执行记录
-
-1. 推送 `feature/final-dual-platform-release`（5 个提交，基于 main `7a17c26`）。
-2. 创建 PR [#3]({PR}) → `main`；分支保护必需检查加入 `Android gradle assembleDebug`。
-3. 三项必需检查在 PR 最新 HEAD `2eb3c3a` 上全部通过（见 §4）后以 merge commit 合并 → main `{MERGE[:7]}`。
-4. main 触发 `release.yml`：双平台真实构建 → HAP / APK 校验 → `checksums.sha256` → annotated Tag `v1.1.0` → Published Release。
-5. 重新下载 HAP 与 APK，`sha256sum -c checksums.sha256` 全部 OK；结构校验见 §2。
-
-## 8. 未验证项清单
-
-- 模拟器 / 真机运行（两平台）：OCR 实际识别质量、EXIF 校正效果、SAF 保存、ML Kit 首次初始化行为。
-- Android 仪器测试（`connectedAndroidTest`）未执行（无设备）；HarmonyOS 本轮代码已在 CI 真实编译通过，但未在设备上运行。
+- 模拟器 / 真机运行（两平台）：RapidOCR 实际识别质量、SLANet 表格结构还原效果、模型推理耗时与内存、EXIF 校正、SAF 保存。
+- HarmonyOS MindSpore `.ms` 端侧推理：仅完成模型转换实证，未在设备上运行。
+- Android 仪器测试（`connectedAndroidTest`）未执行（无设备）。
 - 生产签名：HAP 未签名；APK 为 debug 签名。
 
 ## 9. 残留问题说明
 
-- P3：HarmonyOS 重新识别后撤销仅恢复网格，不回滚警告文案（不影响数据）。
-- Android Lint 28 条警告（硬编码中文文案、i18n、按钮样式），无错误；不影响功能。
-- 无遗留 P0/P1。Release 产物为 debug 签名 / 未签名，不是生产签名版本。
+- RapidTable 模型对无框/复杂表格的结构还原质量取决于模型能力：`accept()` 门限（结构置信度 ≥0.9 且 ≥34% 单元格有文本）不满足时自动回退几何算法并在编辑页提示，不会静默输出坏结构。
+- Android Lint 仅警告级遗留（硬编码中文文案、i18n），0 错误。
+- 无遗留 P0/P1。
+
+🤖 Generated with [Z CLI](https://app.z.ai)
