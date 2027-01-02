@@ -16,6 +16,7 @@ import { ImagePreprocessor } from './ImagePreprocessor';
 import type { PreprocessResult } from './ImagePreprocessor';
 import { OcrService } from './OcrService';
 import { HistoryStore } from './HistoryStore';
+import { TemplateSettings } from './TemplateSettings';
 
 export interface PipelineProgress {
   current: number;
@@ -98,9 +99,19 @@ export class PipelineController {
           if (controller.cancelled) {
             throw new Error('已取消');
           }
-          // 4. 表格结构还原（统一决策：降级 / 边框 / 无框 / 空）
+          // 3b. 文本颜色角色采样（供券商模板按颜色判定买卖方向；失败不阻断）
+          if (!ocr.degraded) {
+            try {
+              await ImagePreprocessor.applyColorRoles(preRes.pixelMap, ocr.items);
+            } catch (e) {
+              // 颜色采样失败 → 方向仅按文字 / 符号判定
+            }
+          }
+          // 4. 表格结构还原（统一决策：降级 / 券商模板 / 边框 / 无框 / 空）
           onProgress({ current: i + 1, total: photos.length, phase: '表格结构还原', name: photo.name });
-          const page = RecognitionLogic.buildPageGrid(ocr, preRes.gridLines, preRes.width, preRes.height);
+          const page = RecognitionLogic.buildPageGrid(ocr, preRes.gridLines, preRes.width, preRes.height, {
+            templateOptions: await TemplateSettings.options(context)
+          });
           grids.push(page.grid);
           for (const w of page.warnings) {
             warnings.push(photo.name + '：' + w);
@@ -177,7 +188,16 @@ export class PipelineController {
     let page: PageRecognition;
     try {
       const ocr = await OcrService.recognize(pre.pixelMap);
-      page = RecognitionLogic.buildPageGrid(ocr, pre.gridLines, pre.width, pre.height);
+      if (!ocr.degraded) {
+        try {
+          await ImagePreprocessor.applyColorRoles(pre.pixelMap, ocr.items);
+        } catch (e) {
+          // 颜色采样失败 → 方向仅按文字 / 符号判定
+        }
+      }
+      page = RecognitionLogic.buildPageGrid(ocr, pre.gridLines, pre.width, pre.height, {
+        templateOptions: await TemplateSettings.options(HistoryStore.settingsContext())
+      });
     } finally {
       pre.pixelMap.release();
     }

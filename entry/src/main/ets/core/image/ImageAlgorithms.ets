@@ -3,7 +3,8 @@
  *   EXIF 方向映射 / 灰度化 / Otsu 阈值 / 二值化 / 倾斜估计 / 表格线检测。
  * 与 ImagePreprocessor（平台像素访问）分离，使算法可用合成图像在 Node 中确定性测试。
  */
-import type { GridLines } from '../model/Types';
+import type { GridLines, TextItem } from '../model/Types';
+import { Geom } from '../util/Geom';
 
 export interface GrayImage {
   data: Uint8Array;
@@ -338,5 +339,116 @@ export class ImageAlgorithms {
       s += v;
     }
     return Math.round(s / values.length);
+  }
+
+  // ------------------------------------------------------------------
+  // v2.0 无框启发式增强（借鉴 img2table 的隐式行/列与旋转检测思路）
+  // ------------------------------------------------------------------
+
+  /**
+   * 隐式网格：无框列表 / 卡片中不存在真实边框线，但记录之间、文本行之间存在贯穿内容的留白带。
+   * 在二值图的内容包围盒内做投影：
+   *   - 水平留白带（整行无墨迹，高度 ≥ minGap 像素）→ 隐式行分隔线（带中心）
+   *   - 垂直留白带（整列无墨迹）→ 隐式列分隔线
+   * 返回 GridLines 且 implicit=true；调用方只能把它当作「候选切分」，不得当作边框。
+   */
+  static inferImplicitGrid(bw: GrayImage, minGap: number = 3): GridLines {
+    const data = bw.data;
+    const w = bw.width;
+    const h = bw.height;
+    let minX = w;
+    let maxX = -1;
+    let minY = h;
+    let maxY = -1;
+    for (let i = 0; i < data.length; i++) {
+      if (data[i] === 1) {
+        const x = i % w;
+        const y = (i - x) / w;
+        if (x < minX) {
+          minX = x;
+        }
+        if (x > maxX) {
+          maxX = x;
+        }
+        if (y < minY) {
+          minY = y;
+        }
+        if (y > maxY) {
+          maxY = y;
+        }
+      }
+    }
+    const out: GridLines = { xs: [], ys: [], implicit: true };
+    if (maxX < 0 || maxY < 0) {
+      return out;
+    }
+    const inkW = maxX - minX + 1;
+    const inkH = maxY - minY + 1;
+    // 行投影：每个 y 在内容宽度内的墨迹像素数
+    const rowInk = new Int32Array(h);
+    const colInk = new Int32Array(w);
+    for (let y = minY; y <= maxY; y++) {
+      const base = y * w;
+      for (let x = minX; x <= maxX; x++) {
+        if (data[base + x] === 1) {
+          rowInk[y]++;
+          colInk[x]++;
+        }
+      }
+    }
+    out.ys = ImageAlgorithms.blankRuns(rowInk, minY, maxY, minGap);
+    out.xs = ImageAlgorithms.blankRuns(colInk, minX, maxX, minGap);
+    void inkW;
+    void inkH;
+    return out;
+  }
+
+  /** 投影数组在 [from,to] 内连续为 0 且长度 ≥ minGap 的区段 → 区段中心（去掉首尾贴边的留白） */
+  private static blankRuns(proj: Int32Array, from: number, to: number, minGap: number): number[] {
+    const out: number[] = [];
+    let start = -1;
+    for (let i = from; i <= to; i++) {
+      if (proj[i] === 0) {
+        if (start < 0) {
+          start = i;
+        }
+      } else {
+        if (start >= 0 && i - start >= minGap && start > from) {
+          out.push(Math.round((start + i - 1) / 2));
+        }
+        start = -1;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * 文本框倾斜估计（旋转检测对照项）：同一文本行内相距足够远的两个文本框中心连线的斜率，
+   * 取全部斜率的中位数 → 角度（度，逆时针为负）。样本不足返回 0。
+   * 与 estimateSkew（像素投影）互相印证：二者差异显著时说明版面存在透视畸变或列带误判。
+   */
+  static estimateTextSkew(items: TextItem[]): number {
+    const slopes: number[] = [];
+    const n = items.length;
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const a = items[i].box;
+        const b = items[j].box;
+        const ov = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+        const minH = Math.min(Math.max(1, a.y1 - a.y0), Math.max(1, b.y1 - b.y0));
+        const dx = Geom.centerX(b) - Geom.centerX(a);
+        if (ov / minH >= 0.5 && Math.abs(dx) >= 4 * minH) {
+          slopes.push((Geom.centerY(b) - Geom.centerY(a)) / dx);
+        }
+      }
+    }
+    if (slopes.length < 2) {
+      return 0;
+    }
+    const m = Geom.median(slopes);
+    if (!Number.isFinite(m)) {
+      return 0;
+    }
+    return Math.atan(m) * 180 / Math.PI;
   }
 }

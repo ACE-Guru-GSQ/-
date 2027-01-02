@@ -41,3 +41,9 @@ android/**/.gradle/
 
 # 本地构建产物（APK/HAP 样例由 CI 产物与 Release 提供）
 dist/
+
+# Windows 桌面工程（Gradle / Kotlin）
+desktop/.kotlin/
+desktop/gradle-build.log
+desktop/**/.gradle/
+desktop/local.properties

@@ -5,7 +5,7 @@
  *   - isValidTaskId：任务 ID 必须是 UUID（防止路径穿越）
  * 旧版本（v1.0.0）写入的数据缺少 thumbPaths / warnings 字段，读取时自动补齐。
  */
-import type { HistoryPayload, HistoryTaskMeta, TableCell, TableGrid } from '../model/Types';
+import type { FieldConflict, HistoryPayload, HistoryTaskMeta, TableCell, TableGrid } from '../model/Types';
 
 export class HistoryCodec {
   static isValidTaskId(id: string): boolean {
@@ -133,9 +133,27 @@ export class HistoryCodec {
       cells: cells,
       hasHeader: rec['hasHeader'] === true,
       title: typeof rec['title'] === 'string' ? (rec['title'] as string) : '',
-      mode: rec['mode'] === 'lines' ? 'lines' : 'flow',
+      mode: rec['mode'] === 'lines' ? 'lines' : rec['mode'] === 'template' ? 'template' : 'flow',
       warnings: HistoryCodec.stringList(rec['warnings'])
     };
+    // v2.0 模板网格元数据（旧版本数据缺失时保持缺省）
+    if (typeof rec['templateId'] === 'string' && (rec['templateId'] as string).length > 0) {
+      grid.templateId = rec['templateId'] as string;
+    }
+    if (rec['columnKinds'] instanceof Array) {
+      grid.columnKinds = HistoryCodec.stringList(rec['columnKinds']);
+    }
+    if (rec['conflicts'] instanceof Array) {
+      const conflicts: FieldConflict[] = [];
+      for (const cf of rec['conflicts'] as Object[]) {
+        const cRec = cf as Record<string, Object>;
+        if (typeof cRec['field'] === 'string') {
+          const fc: FieldConflict = { field: cRec['field'] as string, candidates: HistoryCodec.stringList(cRec['candidates']) };
+          conflicts.push(fc);
+        }
+      }
+      grid.conflicts = conflicts;
+    }
     return grid;
   }
 
@@ -161,6 +179,16 @@ export class HistoryCodec {
       conf: conf,
       lowConfidence: rec['lowConfidence'] === true || conf < 0.75
     };
+    // v2.0 复核元数据
+    if (typeof rec['review'] === 'string' && (rec['review'] as string).length > 0) {
+      cell.review = rec['review'] as string;
+    }
+    if (typeof rec['reviewNote'] === 'string' && (rec['reviewNote'] as string).length > 0) {
+      cell.reviewNote = rec['reviewNote'] as string;
+    }
+    if (typeof rec['direction'] === 'string' && (rec['direction'] as string).length > 0) {
+      cell.direction = rec['direction'] as string;
+    }
     return cell;
   }
 

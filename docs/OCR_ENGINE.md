@@ -66,3 +66,10 @@
 2. 返回结构的实际字段形态（归一化器已按官方文档结构实现并兼容多形态，需实测确认）；
 3. 词级 `cornerPoints` 的实际精度（决定有框/无框还原质量；v1.0.0 曾误在行级取坐标导致始终降级，v1.1.0 已修正）；
 4. 断网 + 全新安装 + 首次调用 OCR 的行为（见 TEST_PLAN.md 用例 D/E）。
+
+## 二C、Windows 桌面端适配（v2.0：RapidOCR4j）
+
+- 引擎：`io.github.hzkitty:rapidocr4j:1.0.3`（Apache-2.0；纯 Java ONNX Runtime 1.18 + OpenCV 4.6），jar 内置 **PP-OCRv4** det/rec 与 cls v2.0 模型（规格文档写作 PP-OCRv3，这是 RapidOCR4j 1.0.3 的既定事实，与 Android 端 PP-OCRv3 不同，如实标注）。
+- 适配：`desktop/.../ocr/RapidOcrDesktopEngine.kt` 把 `OcrResult.recRes[]`（`dtBoxes` 四点 + `text` + `confidence`）映射为 `OcrRawLine / OcrRawWord`，每条识别结果即一行，归一化与表格还原与 Android / HarmonyOS 完全共用 `shared` 核心。
+- 冒烟测试：`DesktopOcrSmokeTest` 用 Java2D 渲染中文 + 数字文本后做真实推理，验证原生库可加载、模型可推理、结果可归一化（无中文字体的环境跳过）。
+- 未实现 / 未验证：规格中的 `Windows.Media.Ocr` 兜底引擎需要 WinRT 桥接（额外原生依赖），**本轮未实现**；RapidOCR-json 对照组仅限开发期，**未执行**；真实截图上的识别率与耗时未测量。

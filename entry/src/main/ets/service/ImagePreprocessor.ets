@@ -16,6 +16,8 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import type { GridLines } from '../core/model/Types';
 import { ImageAlgorithms } from '../core/image/ImageAlgorithms';
 import type { GrayImage } from '../core/image/ImageAlgorithms';
+import { ColorRoles } from '../core/image/ColorRoles';
+import type { TextItem } from '../core/model/Types';
 
 export interface PreprocessResult {
   pixelMap: image.PixelMap;
@@ -140,6 +142,20 @@ export class ImagePreprocessor {
     const ab = new ArrayBuffer(pm.getPixelBytesNumber());
     await pm.readPixelsToBuffer(ab);
     return ImageAlgorithms.toGrayFromRgba(new Uint8Array(ab), w, h);
+  }
+
+  /**
+   * v2.0：为 OCR 文本条目采样颜色角色（红 / 蓝 / 绿），供券商模板按颜色判定买卖方向。
+   * 只读取像素，不修改图像；OCR 未给出坐标（degraded）时跳过。
+   */
+  static async applyColorRoles(pm: image.PixelMap, items: TextItem[]): Promise<void> {
+    if (items.length === 0) {
+      return;
+    }
+    const info = await pm.getImageInfo();
+    const ab = new ArrayBuffer(pm.getPixelBytesNumber());
+    await pm.readPixelsToBuffer(ab);
+    ColorRoles.apply(new Uint8Array(ab), info.size.width, info.size.height, items);
   }
 
   /** 生成缩略图（用于历史记录列表展示）：最近邻采样，体积小 */

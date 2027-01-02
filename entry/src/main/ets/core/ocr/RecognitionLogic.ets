@@ -1,16 +1,37 @@
 /**
  * 识别决策逻辑（纯 TypeScript）：
- *   OCR 结果 + 表格线 → 选择还原分支（边框模式 / 无框模式 / 降级 / 空）
- *   并提供"一图多表堆叠"与"降级重建"。
+ *   OCR 结果 + 表格线 → 选择还原分支并还原编辑网格。
+ *
+ * 分支优先级（规格 §4.2）：
+ *   空 → 降级(OCR 无坐标) → 券商模板(列表/卡片) → 模型(可选注入，仅端侧有结构模型时) → 边框模式 → 无框模式
+ * 模板不匹配 / 空网格时自动回退，疑似成交列表但解析失败时把原因写入 warnings。
+ *
  * 流水线控制器与编辑页的"重新识别"共用此模块，保证两条路径行为一致。
  */
 import type { GridLines, OcrPageResult, TableGrid, TableCell, TextItem } from '../model/Types';
 import { TableStructureEngine } from '../table/TableStructureEngine';
+import { ListLayoutParser } from '../template/ListLayoutParser';
+import type { TemplateParseResult } from '../template/ListLayoutParser';
+import { TemplateRegistry } from '../template/TemplateRegistry';
+import type { ListTemplate, TemplateOptions } from '../template/TemplateTypes';
 
 export interface PageRecognition {
   grid: TableGrid;
   warnings: string[];
-  mode: string; // 'lines' | 'flow' | 'degraded' | 'empty'
+  /** 'lines' | 'flow' | 'template' | 'model' | 'degraded' | 'empty' */
+  mode: string;
+}
+
+/** 识别选项（由设备层注入；缺省时仅使用内置模板与几何算法） */
+export interface RecognizeOptions {
+  /** false = 关闭券商模板分支 */
+  template?: boolean;
+  /** 模板（缺省 broker_trades_v1） */
+  templateDef?: ListTemplate;
+  /** 模板解析选项（编码口径 / 方向列 / 参考时间 / 列冲突选定的列） */
+  templateOptions?: TemplateOptions;
+  /** 端侧表格结构模型：返回 null 表示未命中（回退几何算法） */
+  model?: (ocr: OcrPageResult) => TableGrid | null;
 }
 
 export class RecognitionLogic {
@@ -23,9 +44,10 @@ export class RecognitionLogic {
 
   /**
    * 单页识别结果 → 编辑网格。
-   * 分支优先级：降级(OCR 无坐标) → 边框模式 → 无框模式 → 空。
+   * 分支优先级：降级(OCR 无坐标) → 券商模板 → 模型 → 边框模式 → 无框模式 → 空。
    */
-  static buildPageGrid(ocr: OcrPageResult, lines: GridLines, pageWidth: number, pageHeight: number): PageRecognition {
+  static buildPageGrid(ocr: OcrPageResult, lines: GridLines, pageWidth: number, pageHeight: number, options?: RecognizeOptions): PageRecognition {
+    const opts: RecognizeOptions = options === undefined ? {} : options;
     const warnings: string[] = [];
     for (const w of ocr.warnings) {
       warnings.push(w);
@@ -47,16 +69,37 @@ export class RecognitionLogic {
       mode = 'degraded';
       pageGrids = RecognitionLogic.degradedToGrids(ocr);
       warnings.push('系统 OCR 未提供文字坐标，已按识别行顺序降级重建（单列）；请人工核对或重新拍摄');
-    } else if (RecognitionLogic.hasGridLines(lines)) {
-      mode = 'lines';
-      pageGrids = TableStructureEngine.buildFromLines(ocr.items, lines, pageWidth, pageHeight);
-      if (pageGrids.length === 0) {
+    } else {
+      // 券商模板分支：卡片 / 成交列表始终优先于几何算法
+      const tpl = RecognitionLogic.tryTemplate(ocr.items, opts);
+      if (tpl !== null && tpl.grid !== null) {
+        mode = 'template';
+        pageGrids = [tpl.grid];
+        if (tpl.preset.length > 0) {
+          warnings.push('券商表头预设：' + tpl.preset + '（预设未经真实券商截图验证）');
+        }
+      } else if (tpl !== null && tpl.suspected) {
+        warnings.push('券商成交模板未匹配：' + tpl.reason + '，已回退通用表格还原');
+      }
+      // 端侧结构模型（可选）
+      if (mode.length === 0 && opts.model !== undefined) {
+        const modelGrid = RecognitionLogic.runModel(opts.model, ocr);
+        if (modelGrid !== null) {
+          mode = 'model';
+          pageGrids = [modelGrid];
+        }
+      }
+      if (mode.length === 0 && RecognitionLogic.hasGridLines(lines)) {
+        mode = 'lines';
+        pageGrids = TableStructureEngine.buildFromLines(ocr.items, lines, pageWidth, pageHeight);
+        if (pageGrids.length === 0) {
+          mode = 'flow';
+          pageGrids = TableStructureEngine.buildFromFlow(ocr.items, pageWidth, pageHeight);
+        }
+      } else if (mode.length === 0) {
         mode = 'flow';
         pageGrids = TableStructureEngine.buildFromFlow(ocr.items, pageWidth, pageHeight);
       }
-    } else {
-      mode = 'flow';
-      pageGrids = TableStructureEngine.buildFromFlow(ocr.items, pageWidth, pageHeight);
     }
 
     if (pageGrids.length === 0) {
@@ -97,6 +140,45 @@ export class RecognitionLogic {
     }
     const out: PageRecognition = { grid: merged, warnings: warnings, mode: mode };
     return out;
+  }
+
+  /**
+   * 券商模板匹配（纯函数，供决策层与端侧流水线在模型之前调用）。
+   * 返回 null 表示模板分支关闭；matched=false 时 grid 为 null。
+   */
+  static tryTemplate(items: TextItem[], opts: RecognizeOptions): TemplateParseResult | null {
+    if (opts.template === false) {
+      return null;
+    }
+    const def: ListTemplate = opts.templateDef === undefined ? RecognitionLogic.defaultTemplate() : opts.templateDef;
+    const options = opts.templateOptions === undefined ? TemplateRegistry.defaultOptions(new Date(), def) : opts.templateOptions;
+    return ListLayoutParser.parse(items, def, options);
+  }
+
+  /** 内置模板（broker_trades_v1）的惰性缓存 */
+  private static cachedTemplate: ListTemplate | null = null;
+
+  static defaultTemplate(): ListTemplate {
+    if (RecognitionLogic.cachedTemplate === null) {
+      RecognitionLogic.cachedTemplate = TemplateRegistry.builtin().get('broker_trades_v1') as ListTemplate;
+    }
+    return RecognitionLogic.cachedTemplate;
+  }
+
+  private static runModel(model: (ocr: OcrPageResult) => TableGrid | null, ocr: OcrPageResult): TableGrid | null {
+    let grid: TableGrid | null = null;
+    try {
+      grid = model(ocr);
+    } catch (e) {
+      return null; // 模型异常 → 诚实回退几何算法
+    }
+    if (grid === null || grid === undefined) {
+      return null;
+    }
+    if (grid.rowCount === 0 || grid.colCount === 0 || grid.cells.length === 0) {
+      return null;
+    }
+    return grid;
   }
 
   static emptyGrid(): TableGrid {

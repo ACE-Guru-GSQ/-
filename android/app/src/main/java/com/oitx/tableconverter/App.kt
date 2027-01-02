@@ -15,6 +15,7 @@ import com.oitx.tableconverter.ocr.RapidOcrEngine
 import com.oitx.tableconverter.pipeline.ImportedPhoto
 import com.oitx.tableconverter.pipeline.PipelineController
 import com.oitx.tableconverter.pipeline.PreprocessedPage
+import com.oitx.tableconverter.core.template.TemplateOptions
 
 /**
  * 应用级单例：历史存储、端侧 OCR（RapidOCR）、表格结构模型（RapidTable SLANet）、预处理器、待识别图片。
@@ -37,8 +38,49 @@ class App : Application() {
         preprocessor = { bytes -> preprocessor.preprocess(bytes) },
         thumbnailer = { page, side -> preprocessor.thumbnail(page, side) },
         pageReleaser = { page -> preprocessor.release(page) },
-        tableEngine = { pre, ocrResult -> runTableEngine(pre, ocrResult) }
+        tableEngine = { pre, ocrResult -> runTableEngine(pre, ocrResult) },
+        templateOptions = { templateSettings() },
+        colorSampler = { handle, items -> (handle as? Bitmap)?.let { bmp -> preprocessor.applyColorRoles(bmp, items) } }
     )
+
+    /** 券商成交模板设置（本机保存：编码口径 / 是否输出方向列 / 列冲突选定），默认取模板默认值 */
+    fun templateSettings(): TemplateOptions? {
+        val prefs = getSharedPreferences(TEMPLATE_PREFS, Context.MODE_PRIVATE)
+        if (!prefs.contains(KEY_CODE_LENGTH) && !prefs.contains(KEY_DIRECTION_COLUMN)) {
+            return null
+        }
+        val def = com.oitx.tableconverter.core.template.ListTemplate.builtin()
+        val base = com.oitx.tableconverter.core.template.TemplateRegistry.defaultOptions(java.util.Date(), def)
+        base.codeLength = prefs.getInt(KEY_CODE_LENGTH, def.code.defaultLength)
+        base.directionColumn = prefs.getBoolean(KEY_DIRECTION_COLUMN, def.output.directionColumn)
+        val chosen = prefs.getString(KEY_CHOSEN, null)
+        if (!chosen.isNullOrBlank()) {
+            try {
+                val arr = org.json.JSONArray(chosen)
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    base.chosen.add(com.oitx.tableconverter.core.template.TemplateChoice(o.getString("field"), o.getString("header")))
+                }
+            } catch (e: Exception) {
+                // 损坏的设置按默认处理
+            }
+        }
+        return base
+    }
+
+    /** 保存券商成交模板设置 */
+    fun saveTemplateSettings(codeLength: Int, directionColumn: Boolean, chosen: List<com.oitx.tableconverter.core.template.TemplateChoice>) {
+        val prefs = getSharedPreferences(TEMPLATE_PREFS, Context.MODE_PRIVATE)
+        val arr = org.json.JSONArray()
+        for (c in chosen) {
+            arr.put(org.json.JSONObject().put("field", c.field).put("header", c.header))
+        }
+        prefs.edit()
+            .putInt(KEY_CODE_LENGTH, codeLength)
+            .putBoolean(KEY_DIRECTION_COLUMN, directionColumn)
+            .putString(KEY_CHOSEN, arr.toString())
+            .apply()
+    }
 
     /** 表格结构模型推理：Bitmap → ARGB 像素 → SLANet；模型不可用/异常时返回 null（回退几何算法） */
     private fun runTableEngine(pre: PreprocessedPage, ocrResult: OcrPageResult): RapidTableResult? {
@@ -74,6 +116,10 @@ class App : Application() {
 
     companion object {
         private const val SLANET_ASSET = "ch_ppstructure_mobile_v2_SLANet.onnx"
+        private const val TEMPLATE_PREFS = "broker_template"
+        private const val KEY_CODE_LENGTH = "codeLength"
+        private const val KEY_DIRECTION_COLUMN = "directionColumn"
+        private const val KEY_CHOSEN = "chosen"
 
         fun get(context: Context): App = context.applicationContext as App
     }

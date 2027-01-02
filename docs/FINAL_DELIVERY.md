@@ -59,7 +59,7 @@ Release：[v1.2.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.2.0)（Publ
 | --- | --- | --- | --- |
 | **RapidAI/RapidOcrAndroidOnnxCompose**（Apache-2.0，原作者 Benjamin Wan） | `OcrLibrary-0.1.0-release.aar`：onnxruntime OCR 引擎 + PP-OCRv3 det/rec/cls 模型 + 识别字典 | `android/app/libs/`（SHA256 `4c8e966f…8633`，构建时校验） | 原样二进制复用，`RapidOcrEngine.kt` 适配（~60 行） |
 | **RapidAI/RapidOCR**（Apache-2.0） | 检测/识别流程与默认参数 | 经 OcrLibrary 间接复用 | 参数与流程对齐（boxScoreThresh 0.5 / boxThresh 0.3 / unClipRatio 1.6） |
-| **RapidAI/RapidTable**（Apache-2.0） | `ch_ppstructure_mobile_v2_SLANet.onnx` 模型 + 前处理 / 解码 / 匹配算法 | 模型 `models/table/`（SHA256=官方登记值 `ddfc6c97…85e3`）；算法 `android/core/.../rapidtable/`（TablePreprocess / TableStructureDecode / RapidTableEngine） | 模型原样复用；算法为忠实 Kotlin 移植（Python→Kotlin，批=1），文件头保留来源与作者，两处有意偏差在注释中说明 |
+| **RapidAI/RapidTable**（Apache-2.0） | `ch_ppstructure_mobile_v2_SLANet.onnx` 模型 + 前处理 / 解码 / 匹配算法 | 模型 `models/table/`（SHA256=官方登记值 `ddfc6c97…85e3`）；算法 `shared/（v2.0 前位于 android/core/）.../rapidtable/`（TablePreprocess / TableStructureDecode / RapidTableEngine） | 模型原样复用；算法为忠实 Kotlin 移植（Python→Kotlin，批=1），文件头保留来源与作者，两处有意偏差在注释中说明 |
 | **PaddlePaddle/PaddleOCR PP-Structure**（Apache-2.0） | 上述模型的原始训练来源 | 署名记录于 `licenses/THIRD_PARTY.md` | 模型溯源声明 |
 | **MindSpore Lite**（Apache-2.0） | converter_lite 工具（ONNX→.ms） | 仅研究验证，产物不入库 | 转换实证（4/4 成功） |
 

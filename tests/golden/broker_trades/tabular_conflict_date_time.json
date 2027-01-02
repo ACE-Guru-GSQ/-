@@ -1,0 +1,195 @@
+{
+  "name": "tabular_conflict_date_time",
+  "description": "「日期」与「时间」同为成交日期候选且优先级相同 → 列冲突，导出前必须选定一列",
+  "options": {
+    "codeLength": 6,
+    "directionColumn": false,
+    "referenceYear": 2027,
+    "referenceMonth": 1,
+    "referenceDay": 2,
+    "chosen": []
+  },
+  "items": [
+    {
+      "text": "日期",
+      "box": [
+        40,
+        100,
+        130,
+        130
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "时间",
+      "box": [
+        160,
+        100,
+        250,
+        130
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "证券代码",
+      "box": [
+        280,
+        100,
+        370,
+        130
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "证券名称",
+      "box": [
+        420,
+        100,
+        510,
+        130
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "成交价格",
+      "box": [
+        560,
+        100,
+        650,
+        130
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "成交数量",
+      "box": [
+        700,
+        100,
+        790,
+        130
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "成交金额",
+      "box": [
+        820,
+        100,
+        910,
+        130
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "12-11",
+      "box": [
+        40,
+        150,
+        130,
+        180
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "09:35",
+      "box": [
+        160,
+        150,
+        250,
+        180
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "601318",
+      "box": [
+        280,
+        150,
+        370,
+        180
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "中国平安",
+      "box": [
+        420,
+        150,
+        510,
+        180
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "32.6",
+      "box": [
+        560,
+        150,
+        650,
+        180
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "5",
+      "box": [
+        700,
+        150,
+        790,
+        180
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "163",
+      "box": [
+        820,
+        150,
+        910,
+        180
+      ],
+      "conf": 1,
+      "colorRole": ""
+    }
+  ],
+  "expected": {
+    "matched": true,
+    "preset": "同花顺",
+    "conflicts": [
+      {
+        "field": "datetime",
+        "candidates": [
+          "日期",
+          "时间"
+        ]
+      }
+    ],
+    "rows": [
+      {
+        "cells": [
+          "2026-12-11 09:35:00",
+          "中国平安",
+          "601318",
+          "32.6",
+          "5",
+          "163"
+        ],
+        "review": "pending",
+        "direction": ""
+      }
+    ]
+  }
+}

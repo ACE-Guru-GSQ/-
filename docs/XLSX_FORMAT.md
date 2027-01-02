@@ -75,3 +75,10 @@ ZIP 容器：PKWARE APPNOTE 标准结构（本地头 + 中央目录 + EOCD），
 
 Microsoft Excel 移动版 / WPS Office 移动版在目标设备上的实际打开体验
 （OOXML 结构已按规范生成并通过独立实现验证，真机冒烟测试列入 TEST_PLAN）。
+
+## 八、v2.0 变更：列类型与日期时间样式
+
+- `WorksheetSpec.columnKinds`（来自 `TableGrid.columnKinds`，模板网格为 `['datetime','text','code','number','number','number']`）：`code` / `text` 列强制 `inlineStr`（证券编码不会被 Excel 转成数字或科学计数），`number` 列必须可解析为数值否则按文本保留并标记复核，`datetime` 列写入 Excel 日期序列值并套用样式 `s=7`。
+- `styles.xml`：`numFmts` 新增自定义格式 166 `yyyy-mm-dd hh:mm:ss`，`cellXfs` 共 8 项（第 7 项 = 日期时间）；仅含日期部分时沿用原有 `yyyy-mm-dd` 样式。带时间的单元格（`SheetCell.hasTime`）即使列类型未声明也使用样式 7。
+- 导出门禁：存在未解决的列冲突（`TableGrid.conflicts` 非空）时 `ReviewOps.exportBlockers` 返回非空，设备层阻止导出并提示用户先选定列；复核为 `duplicate` 的行默认不导出（`ExportOptions.includeDuplicateRows` 可改）。
+- CSV(Excel) 附加导出：UTF-8 BOM + CRLF，与 XLSX 共用同一 `WorksheetSpec`。

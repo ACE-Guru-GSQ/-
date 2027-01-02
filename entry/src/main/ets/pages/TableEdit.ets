@@ -15,6 +15,10 @@ import { PipelineController } from '../service/PipelineController';
 import { AppState } from '../common/AppState';
 import { EditOps } from '../core/table/EditOps';
 import { MultiImagePlanner } from '../core/table/MultiImagePlanner';
+import { ReviewOps } from '../core/table/ReviewOps';
+import { TemplateSettings } from '../service/TemplateSettings';
+import type { PersistedTemplateSettings } from '../service/TemplateSettings';
+import { RecognitionLogic } from '../core/ocr/RecognitionLogic';
 import type { TableGrid, HistoryPayload, ExportMode, TaskRouteParam } from '../core/model/Types';
 import { palette, M3TopBar, M3FilledButton, M3TextButton, M3Chip } from '../common/UiKit';
 
@@ -60,6 +64,8 @@ struct TableEdit {
   @State busy: boolean = false;
   @State warnings: string[] = [];
   @State warnExpanded: boolean = false;
+  @State reviewText: string = '';
+  @State reviewTone: number = 0; // 0 正常 1 警示
   private undoStack: UndoEntry[] = [];
   private redoStack: UndoEntry[] = [];
 
@@ -310,8 +316,101 @@ struct TableEdit {
     return out;
   }
 
+  /** v2.0 导入门禁：列冲突未解决不得导出 */
+  exportBlockers(): string[] {
+    return ReviewOps.exportBlockers(this.grids);
+  }
+
+  /** v2.0 导入预览态：复核队列横幅 */
+  reviewSummary(): string {
+    const g = this.grid();
+    if (g.mode !== 'template') {
+      this.reviewText = '';
+      return '';
+    }
+    const c = ReviewOps.counts(g);
+    const parts: string[] = [];
+    if (c.pending > 0) {
+      parts.push('待处理 ' + c.pending);
+    }
+    if (c.mismatch > 0) {
+      parts.push('对账不符 ' + c.mismatch);
+    }
+    if (c.duplicate > 0) {
+      parts.push('去重跳过 ' + c.duplicate);
+    }
+    if (c.inferred > 0) {
+      parts.push('年份推断 ' + c.inferred);
+    }
+    const blockers = this.exportBlockers();
+    this.reviewTone = blockers.length > 0 || c.mismatch > 0 ? 1 : 0;
+    return (blockers.length > 0 ? '⚠ ' + blockers.join('\n') + '\n' : '') + '复核队列：' + (parts.length === 0 ? '全部正常' : parts.join(' · ')) + '（点击查看）';
+  }
+
+  /** 复核面板：列出需人工处理的行；列冲突可在此选定一列 */
+  async showReviewSheet(): Promise<void> {
+    const g = this.grid();
+    const conflict = g.conflicts !== undefined && g.conflicts.length > 0 ? g.conflicts[0] : null;
+    if (conflict !== null && conflict.candidates.length >= 2) {
+      const flat: promptAction.Button[] = [];
+      for (const cand of conflict.candidates) {
+        const b: promptAction.Button = {
+          text: cand,
+          color: palette().primary
+        };
+        flat.push(b);
+      }
+      flat.push({ text: '取消', color: palette().onSurfaceVariant } as promptAction.Button);
+      const ctx = getContext(this) as common.UIAbilityContext;
+      try {
+        const res = await promptAction.showActionMenu({
+          title: '列冲突：请为「' + ReviewOps.fieldLabel(conflict.field) + '」选定一列',
+          buttons: menuButtons(flat)
+        });
+        if (res.index < 0 || res.index >= conflict.candidates.length) {
+          return;
+        }
+        const chosen = conflict.candidates[res.index];
+        const resolved = ReviewOps.resolveConflict(g, conflict.field, chosen);
+        this.withUndo((_g: TableGrid): TableGrid => resolved.grid);
+        const saved = await TemplateSettings.load(ctx);
+        const kept: PersistedTemplateSettings = {
+          codeLength: saved.codeLength,
+          directionColumn: saved.directionColumn,
+          chosen: saved.chosen.filter((c) => c.field !== conflict.field).concat([{ field: conflict.field, header: chosen }])
+        };
+        await TemplateSettings.save(ctx, kept);
+        ExportService.toast('已选定「' + chosen + '」，重新识别后按该列解析');
+      } catch (e) {
+        // 用户取消
+      }
+      return;
+    }
+    const rows: string[] = [];
+    const start = g.hasHeader ? 1 : 0;
+    for (let r = start; r < g.rowCount; r++) {
+      const st = ReviewOps.rowState(g, r);
+      if (st.length === 0 || st === 'ok') {
+        continue;
+      }
+      const first = EditOps.coveringCell(g, r, 0);
+      rows.push('第 ' + (r + 1) + ' 行 · ' + ReviewOps.reviewLabel(st) + (first !== null && first.reviewNote !== undefined && first.reviewNote.length > 0 ? '：' + first.reviewNote : ''));
+    }
+    promptAction.showDialog({
+      title: rows.length === 0 ? '复核队列' : '需人工核对 ' + rows.length + ' 行',
+      message: rows.length === 0 ? '全部记录正常，无需复核。' : rows.join('\n\n'),
+      buttons: [{ text: '确定', color: palette().primary }]
+    });
+  }
+
   async doExport(): Promise<void> {
     if (this.busy) {
+      return;
+    }
+    const blockers = this.exportBlockers();
+    if (blockers.length > 0) {
+      ExportService.toast(blockers[0]);
+      this.showReviewSheet();
       return;
     }
     this.busy = true;
@@ -525,6 +624,23 @@ struct TableEdit {
           .alignItems(VerticalAlign.Top)
         }
 
+        // v2.0 导入预览态：复核队列横幅（模板网格）
+        if (this.grid().mode === 'template') {
+          Row({ space: 8 }) {
+            Text(this.reviewTone === 1 ? '⚠' : '✓').fontSize(14).fontColor(this.reviewTone === 1 ? palette().error : palette().primary)
+            Text(this.reviewSummary()).fontSize(12).fontColor(this.reviewTone === 1 ? palette().error : palette().onSurfaceVariant)
+              .layoutWeight(1).maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .padding({ left: 16, right: 16, top: 6, bottom: 6 })
+          .backgroundColor(this.reviewTone === 1 ? palette().lowConfBg : palette().surfaceContainer)
+          .borderRadius(10)
+          .margin({ left: 16, right: 16, top: 4 })
+          .alignItems(VerticalAlign.Top)
+          .onClick(() => {
+            this.showReviewSheet();
+          })
+        }
+
         // 表格主体（绝对定位网格：合并块以原点尺寸渲染，覆盖格留空）
         if (this.grid().rowCount === 0 || this.grid().colCount === 0) {
           Column({ space: 12 }) {
@@ -710,6 +826,14 @@ struct TableEdit {
     if (this.inSelection(r, c)) {
       return palette().primaryContainer;
     }
+    // v2.0 导入预览态：对账不符（红）/ 待处理（黄）/ 去重跳过（灰）
+    const st = ReviewOps.rowState(this.grid(), r);
+    if (st === 'mismatch') {
+      return palette().errorContainer;
+    }
+    if (st === 'duplicate') {
+      return palette().surfaceVariant;
+    }
     if (low) {
       return palette().lowConfBg;
     }
@@ -718,4 +842,26 @@ struct TableEdit {
     }
     return palette().surface;
   }
+}
+
+/** 把按钮列表裁成 API 12 showActionMenu 要求的元组（最多 6 个；超出部分丢弃） */
+function menuButtons(list: promptAction.Button[]): [promptAction.Button, promptAction.Button?, promptAction.Button?,
+  promptAction.Button?, promptAction.Button?, promptAction.Button?] {
+  const b: promptAction.Button[] = list.length > 6 ? list.slice(0, 6) : list;
+  if (b.length >= 6) {
+    return [b[0], b[1], b[2], b[3], b[4], b[5]];
+  }
+  if (b.length === 5) {
+    return [b[0], b[1], b[2], b[3], b[4]];
+  }
+  if (b.length === 4) {
+    return [b[0], b[1], b[2], b[3]];
+  }
+  if (b.length === 3) {
+    return [b[0], b[1], b[2]];
+  }
+  if (b.length === 2) {
+    return [b[0], b[1]];
+  }
+  return [b[0]];
 }

@@ -165,7 +165,12 @@ declare module '@kit.ArkUI' {
   }
   export namespace promptAction {
     interface ShowToastOptions { message: string | Resource; duration?: number; bottom?: string | number; }
+    interface Button { text: string | Resource; color: string | number | Resource; }
+    /** 列表选择菜单（API 12）：最多 6 个按钮，按元组声明 */
+    interface ActionMenuOptions { title: string | Resource; buttons: [Button, Button?, Button?, Button?, Button?, Button?]; }
+    interface ActionMenuSuccessResponse { index: number; }
     function showToast(options: ShowToastOptions): void;
+    function showActionMenu(options: ActionMenuOptions): Promise<ActionMenuSuccessResponse>;
   }
 }
 

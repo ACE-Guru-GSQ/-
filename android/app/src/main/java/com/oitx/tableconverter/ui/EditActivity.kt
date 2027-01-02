@@ -27,6 +27,8 @@ import com.oitx.tableconverter.core.model.TableGrid
 import com.oitx.tableconverter.core.ocr.RecognitionLogic.PageRecognition
 import com.oitx.tableconverter.core.ocr.RecognitionLogic
 import com.oitx.tableconverter.core.history.HistoryCodec
+import com.oitx.tableconverter.core.model.ReviewState
+import com.oitx.tableconverter.core.table.ReviewOps
 import com.oitx.tableconverter.core.table.EditOps
 import com.oitx.tableconverter.export.ExportService
 import java.util.concurrent.Executors
@@ -53,6 +55,7 @@ class EditActivity : AppCompatActivity() {
     private lateinit var gridView: TableGridView
     private lateinit var titleView: TextView
     private lateinit var warningsView: TextView
+    private lateinit var reviewView: TextView
     private lateinit var chips: LinearLayout
     private lateinit var emptyView: TextView
 
@@ -79,6 +82,13 @@ class EditActivity : AppCompatActivity() {
         setContentView(R.layout.activity_edit)
         titleView = findViewById(R.id.title)
         warningsView = findViewById(R.id.warnings)
+        reviewView = TextView(this).apply {
+            textSize = 12f
+            setPadding(32, 8, 32, 8)
+            visibility = android.view.View.GONE
+            setOnClickListener { showReviewSheet() }
+        }
+        (warningsView.parent as android.view.ViewGroup).addView(reviewView, (warningsView.parent as android.view.ViewGroup).indexOfChild(warningsView) + 1)
         chips = findViewById(R.id.chips)
         findViewById<Button>(R.id.btn_back).setOnClickListener { finish() }
         taskId = intent.getStringExtra(EXTRA_TASK_ID) ?: ""
@@ -147,6 +157,7 @@ class EditActivity : AppCompatActivity() {
         val all = (warnings + g.warnings).filter { it.isNotEmpty() }.distinct()
         warningsView.visibility = if (all.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
         warningsView.text = "ℹ " + all.joinToString("\n")
+        renderReviewBanner(g)
         val empty = g.rowCount == 0 || g.colCount == 0
         emptyView.visibility = if (empty) android.view.View.VISIBLE else android.view.View.GONE
         gridView.visibility = if (empty) android.view.View.GONE else android.view.View.VISIBLE
@@ -154,6 +165,64 @@ class EditActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btn_save).isEnabled = !busy
         findViewById<Button>(R.id.btn_rerecognize).isEnabled = !busy && (payload?.sourcePaths?.getOrNull(current)?.isNotEmpty() == true)
         findViewById<Button>(R.id.btn_export).isEnabled = !busy
+    }
+
+    /** v2.0 导入预览态：复核队列横幅（待处理 / 对账不符 / 去重跳过 / 年份推断）+ 列冲突提示 */
+    private fun renderReviewBanner(g: TableGrid) {
+        if (g.mode != com.oitx.tableconverter.core.model.TableMode.TEMPLATE) {
+            reviewView.visibility = android.view.View.GONE
+            return
+        }
+        val c = ReviewOps.counts(g)
+        val parts = mutableListOf<String>()
+        if (c.pending > 0) parts.add("待处理 " + c.pending)
+        if (c.mismatch > 0) parts.add("对账不符 " + c.mismatch)
+        if (c.duplicate > 0) parts.add("去重跳过 " + c.duplicate)
+        if (c.inferred > 0) parts.add("年份推断 " + c.inferred)
+        val blockers = ReviewOps.exportBlockers(grids)
+        reviewView.visibility = android.view.View.VISIBLE
+        reviewView.text = (if (blockers.isNotEmpty()) "⚠ " + blockers.joinToString("\n") + "\n" else "") +
+            "复核队列：" + (if (parts.isEmpty()) "全部正常" else parts.joinToString(" · ")) + "（点击查看）"
+        reviewView.setTextColor(getColor(if (blockers.isNotEmpty() || c.mismatch > 0) R.color.oitx_error else R.color.oitx_review_text))
+    }
+
+    /** 复核面板：列出需人工处理的行与原因；列冲突可在此选定一列 */
+    private fun showReviewSheet() {
+        val g = grid()
+        val blockers = ReviewOps.exportBlockers(grids)
+        if (blockers.isNotEmpty()) {
+            val conflict = g.conflicts.firstOrNull()
+            if (conflict != null && conflict.candidates.size >= 2) {
+                AlertDialog.Builder(this)
+                    .setTitle("列冲突：请为「" + ReviewOps.fieldLabel(conflict.field) + "」选定一列")
+                    .setItems(conflict.candidates.toTypedArray()) { _, which ->
+                        val chosen = conflict.candidates[which]
+                        val resolved = ReviewOps.resolveConflict(g, conflict.field, chosen)
+                        withUndo { resolved.grid }
+                        // 持久化选定（按表头格式记忆），重新识别时按选定列解析
+                        val current = app.templateSettings() ?: com.oitx.tableconverter.core.template.TemplateRegistry.defaultOptions(java.util.Date(), com.oitx.tableconverter.core.template.ListTemplate.builtin())
+                        val kept = current.chosen.filter { it.field != conflict.field } + com.oitx.tableconverter.core.template.TemplateChoice(conflict.field, chosen)
+                        app.saveTemplateSettings(current.codeLength, current.directionColumn, kept)
+                        toast("已选定「" + chosen + "」，重新识别后按该列解析")
+                        render()
+                    }
+                    .setNegativeButton(R.string.cancel, null)
+                    .show()
+                return
+            }
+        }
+        val rows = mutableListOf<String>()
+        for (r in (if (g.hasHeader) 1 else 0) until g.rowCount) {
+            val st = ReviewOps.rowState(g, r)
+            if (st.isEmpty() || st == ReviewState.OK) continue
+            val first = g.cells.firstOrNull { it.row == r && it.col == 0 }
+            rows.add("第 " + (r + 1) + " 行 · " + ReviewOps.reviewLabel(st) + (if (first != null && first.reviewNote.isNotEmpty()) "：" + first.reviewNote else ""))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (rows.isEmpty()) "复核队列" else "需人工核对 " + rows.size + " 行")
+            .setMessage(if (rows.isEmpty()) "全部记录正常，无需复核。" else rows.joinToString("\n\n"))
+            .setPositiveButton(R.string.ok, null)
+            .show()
     }
 
     private fun clearSelection() {
@@ -316,6 +385,13 @@ class EditActivity : AppCompatActivity() {
     // ---------------- 导出 ----------------
 
     private fun showExportDialog() {
+        // v2.0 导出门禁：列冲突必须选定一列才允许导出
+        val blockers = ReviewOps.exportBlockers(grids)
+        if (blockers.isNotEmpty()) {
+            toast(blockers[0])
+            showReviewSheet()
+            return
+        }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(40, 20, 40, 0)

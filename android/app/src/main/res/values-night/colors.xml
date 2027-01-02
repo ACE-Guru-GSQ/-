@@ -3,4 +3,6 @@
     <color name="oitx_primary">#A8C7FA</color>
     <color name="oitx_surface">#131C2B</color>
     <color name="oitx_low_conf">#3A2E10</color>
+    <color name="oitx_error">#F2B8B5</color>
+    <color name="oitx_review_text">#49454F</color>
 </resources>

@@ -9,10 +9,12 @@ export class EditOps {
   static clone(grid: TableGrid): TableGrid {
     const cells: TableCell[] = [];
     for (const c of grid.cells) {
-      cells.push({
+      const nc: TableCell = {
         row: c.row, col: c.col, rowSpan: c.rowSpan, colSpan: c.colSpan,
         text: c.text, conf: c.conf, lowConfidence: c.lowConfidence
-      });
+      };
+      EditOps.copyMeta(c, nc);
+      cells.push(nc);
     }
     const warnings: string[] = [];
     for (const w of grid.warnings) {
@@ -25,9 +27,25 @@ export class EditOps {
       hasHeader: grid.hasHeader,
       title: grid.title,
       mode: grid.mode,
-      warnings: warnings
+      warnings: warnings,
+      templateId: grid.templateId,
+      columnKinds: grid.columnKinds,
+      conflicts: grid.conflicts
     };
     return g;
+  }
+
+  /** v2.0：复制复核状态 / 方向等元数据（克隆、插入行列时保持） */
+  private static copyMeta(from: TableCell, to: TableCell): void {
+    if (from.review !== undefined) {
+      to.review = from.review;
+    }
+    if (from.reviewNote !== undefined) {
+      to.reviewNote = from.reviewNote;
+    }
+    if (from.direction !== undefined) {
+      to.direction = from.direction;
+    }
   }
 
   /** 找到覆盖 (r,c) 的单元格（考虑跨行跨列，返回原点） */
@@ -55,6 +73,11 @@ export class EditOps {
     } else {
       target.text = text;
       target.lowConfidence = false; // 人工修正后取消低置信标记
+      // v2.0：人工修正即视为已复核；对账不符 / 待处理状态清除（重复标记保留，由去重逻辑维护）
+      if (target.review !== undefined && target.review !== 'duplicate') {
+        target.review = 'ok';
+        target.reviewNote = '';
+      }
     }
     return g;
   }

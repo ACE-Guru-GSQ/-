@@ -41,5 +41,5 @@ OUT="dist/offline-table-converter-v${VERSION}-android-debug.apk"
 cp "$APK" "$OUT"
 sha256sum "$OUT" | tee "dist/offline-table-converter-v${VERSION}-android-debug.apk.sha256"
 mkdir -p dist/android-xlsx-samples
-cp android/core/build/xlsx-samples/*.xlsx dist/android-xlsx-samples/ 2>/dev/null || true
+cp shared/build/xlsx-samples/*.xlsx dist/android-xlsx-samples/ 2>/dev/null || true
 echo "✔ APK 验证通过: $OUT"

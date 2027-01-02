@@ -54,3 +54,10 @@
 - 透视变形严重时需要先去斜成功（±6° 范围外不支持）；
 - 手写体识别率取决于系统 OCR 能力。
 以上均可在编辑界面人工修复，应用提供完整编辑工具链。
+
+## 六、v2.0：券商成交模板分支与导入预览复核
+
+- 模板：`broker_trades_v1.json`（列别名 + 优先级、买卖词、颜色角色、状态词、丢弃行、对账容差、去重字段、同花顺 / 东方财富 / 通达信预设——**预设未经真实券商截图验证**）。
+- 六条语义规则（正反例单测见 `tests/unit/ListLayoutParser.test.ts` 与 `shared/.../template/*Test.kt`）：日期 + 时间合并为 `yyyy-mm-dd hh:mm:ss`；名称与编码粘连拆分；方向 文字 > 颜色（红买蓝卖）> 数量符号，卖出数量为负；成交额对账 `|amount − price×qty| ≤ max(0.01, 0.0005×|amount|)`，不符标记 `mismatch`；缺年份按参考时间推断并标记 `inferred`；跨截图去重标记 `duplicate`。
+- 复核状态：`ok / pending / mismatch / duplicate / inferred`，导出前 `exportBlockers` 阻止未解决的列冲突。
+- 无框增强：`inferImplicitGrid` 与右对齐数值列修正（借鉴 img2table 思路，自研实现）。

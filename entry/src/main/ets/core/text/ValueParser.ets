@@ -137,7 +137,7 @@ export class ValueParser {
     return null;
   }
 
-  /** 日期 + 时间组合（如 "2024-01-05 12:30"）也由 parse 顶层处理 */
+  /** 日期 + 时间组合（如 "2024-01-05 12:30"、"12/11/2026 9:35"）也由 parse 顶层处理 */
   static parseWithTime(raw: string): ParsedValue {
     const s = ValueParser.normalize(raw);
     const m = s.match(/^(.*\d.*)\s+(\d{1,2}):(\d{2})(:(\d{2}))?$/);
@@ -149,7 +149,9 @@ export class ValueParser {
         const ss = m[5] ? Number(m[5]) : 0;
         if (hh <= 23 && mm <= 59 && ss <= 59) {
           const frac = (hh * 3600 + mm * 60 + ss) / 86400;
-          return { kind: 'date', num: datePart + frac, percent: false };
+          // v2.0：带时间部分的日期时间标记 hasTime，导出使用 yyyy-mm-dd hh:mm:ss 样式
+          const dt: ParsedValue = { kind: 'date', num: datePart + frac, percent: false, hasTime: true };
+          return dt;
         }
       }
     }

@@ -60,7 +60,7 @@ jobs:
             dist/*.apk
             dist/*.sha256
             android/gradle-build.log
-            android/core/build/reports/tests/**
+            shared/build/reports/tests/**
             android/app/build/reports/tests/**
             dist/android-xlsx-samples/*.xlsx
           if-no-files-found: warn

@@ -143,7 +143,8 @@ export class XlsxWriter {
       for (let c = 0; c < colCount && c < ws.rows[r].length; c++) {
         const cell = ws.rows[r][c];
         const ref = XlsxWriter.colLetter(c) + sheetRow;
-        s += XlsxWriter.cellXml(cell, ref, isHeader);
+        const colKind = ws.columnKinds !== undefined && c < ws.columnKinds.length ? ws.columnKinds[c] : '';
+        s += XlsxWriter.cellXml(cell, ref, isHeader, colKind);
       }
       s += '</row>';
     }
@@ -181,7 +182,12 @@ export class XlsxWriter {
     return text.length > XlsxWriter.MAX_CELL_TEXT ? text.substring(0, XlsxWriter.MAX_CELL_TEXT) : text;
   }
 
-  private static cellXml(cell: SheetCell, ref: string, isHeader: boolean): string {
+  /**
+   * 单元格 XML。
+   * @param colKind 列语义类型：code / text 强制 inlineStr（证券编码保留前导 0）；
+   *                datetime 强制 yyyy-mm-dd hh:mm:ss 样式（s=7）
+   */
+  private static cellXml(cell: SheetCell, ref: string, isHeader: boolean, colKind: string = ''): string {
     const text = XlsxWriter.clip(cell.text);
     if (isHeader) {
       if (text.length === 0) {
@@ -189,14 +195,17 @@ export class XlsxWriter {
       }
       return '<c r="' + ref + '" s="1" t="inlineStr"><is><t xml:space="preserve">' + XlsxWriter.esc(text) + '</t></is></c>';
     }
+    const forceText = colKind === 'code' || colKind === 'text';
     // 非有限数值（NaN/Infinity）不是合法的 OOXML 数值，退回为文本以保持文件可打开
     const finite = Number.isFinite(cell.num);
-    if (cell.kind === 'number' && finite) {
+    if (cell.kind === 'number' && finite && !forceText) {
       const styleId = cell.percent ? 5 : 3;
       return '<c r="' + ref + '" s="' + styleId + '"><v>' + XlsxWriter.numStr(cell.num) + '</v></c>';
     }
-    if (cell.kind === 'date' && finite) {
-      return '<c r="' + ref + '" s="4"><v>' + XlsxWriter.numStr(cell.num) + '</v></c>';
+    if (cell.kind === 'date' && finite && !forceText) {
+      // 带时间部分（或 datetime 列）用 s=7 yyyy-mm-dd hh:mm:ss，否则 s=4 yyyy-mm-dd
+      const withTime = colKind === 'datetime' || cell.hasTime === true || !Number.isInteger(cell.num);
+      return '<c r="' + ref + '" s="' + (withTime ? 7 : 4) + '"><v>' + XlsxWriter.numStr(cell.num) + '</v></c>';
     }
     if (text.length === 0) {
       return '<c r="' + ref + '" s="2"/>';
@@ -212,9 +221,10 @@ export class XlsxWriter {
     let x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
     x += '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
     // ECMA-376 规定的元素顺序：numFmts → fonts → fills → borders → cellStyleXfs → cellXfs → cellStyles
-    x += '<numFmts count="2">';
+    x += '<numFmts count="3">';
     x += '<numFmt numFmtId="164" formatCode="yyyy-mm-dd"/>';
     x += '<numFmt numFmtId="165" formatCode="0.00%"/>';
+    x += '<numFmt numFmtId="166" formatCode="yyyy-mm-dd hh:mm:ss"/>';
     x += '</numFmts>';
     x += '<fonts count="3">';
     x += '<font><sz val="11"/><color rgb="FF000000"/><name val="Calibri"/><family val="2"/></font>';
@@ -231,7 +241,7 @@ export class XlsxWriter {
     x += '<border><left style="thin"><color rgb="FFC4C7C5"/></left><right style="thin"><color rgb="FFC4C7C5"/></right><top style="thin"><color rgb="FFC4C7C5"/></top><bottom style="thin"><color rgb="FFC4C7C5"/></bottom><diagonal/></border>';
     x += '</borders>';
     x += '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>';
-    x += '<cellXfs count="7">';
+    x += '<cellXfs count="8">';
     x += '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>';
     // 1 表头：加粗 + 填充 + 边框 + 居中
     x += '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>';
@@ -245,6 +255,8 @@ export class XlsxWriter {
     x += '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>';
     // 6 标题：蓝色加粗大字
     x += '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>';
+    // 7 日期时间：yyyy-mm-dd hh:mm:ss（v2.0，成交日期等带时间的列）
+    x += '<xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>';
     x += '</cellXfs>';
     x += '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>';
     x += '</styleSheet>';
@@ -271,7 +283,8 @@ export class XlsxWriter {
       }
       used.push(name.toLowerCase());
       const copy: WorksheetSpec = {
-        name: name, title: ws.title, hasHeader: ws.hasHeader, rows: ws.rows, merges: ws.merges, colCount: ws.colCount
+        name: name, title: ws.title, hasHeader: ws.hasHeader, rows: ws.rows, merges: ws.merges, colCount: ws.colCount,
+        columnKinds: ws.columnKinds
       };
       out.push(copy);
     }

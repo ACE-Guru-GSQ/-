@@ -32,6 +32,11 @@ export class HistoryStore {
     HistoryStore.context = context;
   }
 
+  /** 应用上下文（供模板设置等本机存储使用；未初始化时抛错） */
+  static settingsContext(): common.UIAbilityContext {
+    return HistoryStore.ctx();
+  }
+
   private static ctx(): common.UIAbilityContext {
     if (HistoryStore.context === null) {
       throw new Error('HistoryStore 未初始化');
