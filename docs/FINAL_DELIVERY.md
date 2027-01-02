@@ -1,8 +1,8 @@
 # 最终交付报告（FINAL_DELIVERY）— 离线表格转换器 v1.2.0 开源复用改造（双平台）
 
-- 仓库：`ACE-Guru-GSQ/-`（唯一仓库）· 本轮基于 main `d95933d`（v1.1.0 之后的 main HEAD）创建 `feature/rapid-integration` 分支
+- 仓库：`ACE-Guru-GSQ/-`（唯一仓库）· PR [#5](https://github.com/ACE-Guru-GSQ/-/pull/5) 已合并（merge commit `dc903ec`，main 最新提交）· Release [v1.2.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.2.0)（Published，2027-01-02T06:56:21Z）
 - 版本：`1.2.0`（HarmonyOS `versionCode 10200`，Android `versionCode 10200`）
-  —— **v1.1.0 Tag/Release 已存在且永不覆盖**（项目规则），本轮改动按语义化版本发布为 v1.2.0，由 `release.yml` 读取 `AppScope/app.json5` 的 versionName 自动发布
+  —— **v1.1.0 Tag/Release 已存在且未改动**（v1.0.0 / v1.1.0 均原样保留），本轮改动按语义化版本发布为 v1.2.0，由 `release.yml` 读取 `AppScope/app.json5` 的 versionName 自动发布
 - 日期：2027-01-02 · 本轮为**最后一次交付**，只做开源复用改造，不扩展新功能
 - 验证等级标识：**[源码检查]** · **[静态分析]** · **[Node 单元测试]** · **[Mock 接口测试]** · **[Kotlin 单元测试]** ·
   **[Python 交叉验证]** · **[Kotlin 真模型推理差分验证]** · **[ArkTS 真实编译]** · **[Gradle 真实编译]** · **[APK 结构验证]** · **[模拟器/真机运行]**
@@ -20,7 +20,7 @@
 | 7 | 检查第三方许可，保留版权声明/许可证/NOTICE，不删原作者署名 | 完成：`licenses/THIRD_PARTY.md`（完整署名清单）+ `licenses/*.txt`（Apache-2.0 / MIT / BSL-1.0 全文），均**打入 APK assets** 随二进制分发；上游 NOTICE 状态经 GitHub API 核实；模型/AAR SHA256 构建时校验；Kotlin 移植文件头保留 RapidAI/PaddlePaddle 来源声明 |
 | 8 | 分别验证 Android 与 HarmonyOS 的构建、离线 OCR、表格结构、XLSX 导出 | 完成（沙箱内可验证的全部，见 §2）：Android Gradle 真实构建 + 97/97、14/14 测试 + APK 验证（零权限、5 个模型文件在包内）；HarmonyOS Node 85/85 + 类型检查 + 228 项一致性 + ArkTS 编译交 CI；XLSX 两平台均经独立 Python 验证器。**真机运行两平台均未验证**（无设备，如实标注） |
 | 9 | 无法直接复用部分用最小适配层，不重写整个应用 | 完成：适配层仅 3 个文件（`RapidOcrEngine.kt` 适配 OcrLibrary、`App.kt` 装配、`PipelineController.kt` 增加 1 个可选回调）；既有 `OcrRawPage`/`TableGrid` 模型不变 |
-| 10 | 完成双平台 CI、PR、合并与 Release | 本文件随 PR 提交；PR 上 3 项必需检查通过后合并，`release.yml` 自动发布 v1.2.0（HAP + APK + checksums.sha256）。**最终 run 链接与产物 SHA256 在发布后的交付报告更新中补录**（不预支未运行的 CI 结果） |
+| 10 | 完成双平台 CI、PR、合并与 Release | 完成：PR [#5](https://github.com/ACE-Guru-GSQ/-/pull/5) 三项必需检查在头提交 `e6b23cd` 全部通过后合并（merge commit `dc903ec`）；`release.yml` 自动发布 [Release v1.2.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.2.0)（HAP + APK + checksums.sha256 + 报告，Published 非 Draft）；产物下载复验 SHA256 全部 OK（见 §2/§7） |
 
 ## 2. 测试结果（本轮本地实际执行）
 
@@ -34,13 +34,24 @@
 | SLANet Kotlin ↔ Python 参考实现差分验证 | 同一合成表格图（800×680） | 输出一致（3 行 × 4 列、首行 colspan=4、score 0.977），期望已冻结进 `RapidTableModelTest` | Kotlin 真模型推理差分验证 |
 | 设备层 TypeScript 严格类型检查 | 23 个模块 | 通过 | 静态分析 |
 | 一致性 / 离线 / 安全 / 第三方资产扫描（`scripts/consistency_check.mjs`） | 228 项（v1.1.0 为 213 项） | 通过 | 静态分析 |
-| Android 真实编译 `./gradlew :core:test :app:testDebugUnitTest assembleDebug lint` | 本地 + CI | BUILD SUCCESSFUL；正式 APK 约 83 MB；lint 0 错误 | Gradle 真实编译 |
-| APK 验证（`scripts/ci_verify_apk.sh`） | 非空 / debug 签名 / 包名 / **合并清单零权限（无 INTERNET）** / SHA256 / 包内 5 个模型文件 | 通过 | APK 结构验证 |
-| HarmonyOS ArkTS 编译 | CI（`hvigorw assembleHap`） | 本文件随 PR 提交，结果见 CI | ArkTS 真实编译 |
+| Android 真实编译 `./gradlew :core:test :app:testDebugUnitTest assembleDebug lint` | 本地 + CI | BUILD SUCCESSFUL；正式 APK 86,547,567 字节（约 82.5 MiB）；lint 0 错误 | Gradle 真实编译 |
+| APK 验证（`scripts/ci_verify_apk.sh`） | 非空 / debug 签名 / 包名 / **合并清单零权限（无 INTERNET）** / SHA256 / 包内 5 个模型文件与 4 个许可署名文件 | 通过 | APK 结构验证 |
+| HarmonyOS ArkTS 编译 | CI（`hvigorw assembleHap`，run 53261849684 / 53262410775） | CompileArkTS + PackageHap 成功；HAP 结构校验通过 | ArkTS 真实编译 |
 
 APK 内模型资产（`ci_verify_apk.sh` + zip 清单核验）：`ch_ppstructure_mobile_v2_SLANet.onnx`（表格结构）+
 `ch_PP-OCRv3_det_infer.onnx`、`ch_PP-OCRv3_rec_infer.onnx`、`ch_ppocr_mobile_v2.0_cls_infer.onnx`（RapidOCR，AAR assets）+
-`ppocr_keys_v1.txt`（识别字典）——全部离线端侧，无任何网络代码路径。
+`ppocr_keys_v1.txt`（识别字典）+ `Apache-2.0.txt` / `MIT.txt` / `BSL-1.0.txt` / `THIRD_PARTY.md`（许可与署名，随包分发）——
+全部离线端侧，无任何网络代码路径。
+
+### 正式发布产物（Release v1.2.0，由 main `dc903ec` 的 GitHub Actions 构建）
+
+| 产物 | 大小 | SHA256 | 签名状态 | 下载后复验 |
+| --- | --- | --- | --- | --- |
+| `offline-table-converter-v1.2.0-android-debug.apk` | 86,547,567 字节 | `7df1f0ae4d3add64a00c184128c91c074a3cce6af273d7e942507bc3fc84355b` | **Debug 签名**（Android Debug 证书，非生产签名） | `sha256sum -c checksums.sha256` OK；zip 清单含 8 个原生库（arm64-v8a/armeabi-v7a）、5 个模型/字典资产与许可署名文件；合并清单零权限 |
+| `offline-table-converter-v1.2.0-harmonyos-debug-unsigned.hap` | 795,604 字节 | `652f39c9be059f28f63471812426864b56ced4ea89030e17f69115195c77353e` | **未签名**（debug 构建） | `sha256sum -c checksums.sha256` OK；ZIP CRC 全量校验通过；`requestPermissions: []` |
+
+Release：[v1.2.0](https://github.com/ACE-Guru-GSQ/-/releases/tag/v1.2.0)（Published，非 Draft）；附 `checksums.sha256`、
+`DELIVERY_REPORT.md`、`RELEASE_REPORT.md`。Tag `v1.2.0` 为 annotated tag → `dc903ec`；`v1.1.0`、`v1.0.0` 未改动。
 
 ## 3. 开源复用明细
 
@@ -75,16 +86,15 @@ HarmonyOS（本轮未做此假设）；系统内置 **MindSpore Lite** 提供 ON
 本轮为 Android OCR 引擎更换 + 表格结构模型接入（行为与包体均有实质变化），按语义化版本以 **v1.2.0** 发布：
 `release.yml` 的版本唯一来源是 `AppScope/app.json5`（现为 1.2.0），对已存在的 Tag 自动跳过、对 v1.2.0 新建 Tag 与 Release。
 
-## 7. CI 与发布流程（状态如实）
+## 7. CI 与发布流程（实际执行记录）
 
-| 步骤 | 状态 |
+| 步骤 | 结果 |
 | --- | --- |
-| `feature/rapid-integration` 推送 + PR → main | 本文件随该 PR 提交 |
-| 必需检查 3 项（node-tests / HarmonyOS hvigor assembleHap / Android gradle assembleDebug） | PR 上运行，全部通过后合并（strict，强制管理员） |
-| 合并 → main 触发 `release.yml` | 双平台真实构建 + HAP/APK 验证 + checksums → Tag `v1.2.0` → Published Release |
-| 产物下载复验（sha256sum -c） | 发布后执行，结果补录进本报告（文档更新 PR） |
-
-> 本文件不预支未运行的 CI/Release 结果；最终 run 链接、合并 SHA、产物字节数与 SHA256 在发布完成后的文档更新中补录。
+| `feature/rapid-integration` 推送（2 个提交：`9c75ed6` 代码与合规、`e6b23cd` 文档）+ PR [#5](https://github.com/ACE-Guru-GSQ/-/pull/5) → main | 完成 |
+| 必需检查 3 项（PR 头 `e6b23cd`，全部通过后合并） | node-tests [53261849711](https://github.com/ACE-Guru-GSQ/-/actions/runs/53261849711) ✔；HarmonyOS hvigor assembleHap [53261849684](https://github.com/ACE-Guru-GSQ/-/actions/runs/53261849684) ✔；Android gradle assembleDebug [53261849718](https://github.com/ACE-Guru-GSQ/-/actions/runs/53261849718) ✔ |
+| 合并 → main `dc903ec`（merge commit）触发 CI 与 `release.yml` | node-tests [53262410727](https://github.com/ACE-Guru-GSQ/-/actions/runs/53262410727) ✔；HarmonyOS [53262410775](https://github.com/ACE-Guru-GSQ/-/actions/runs/53262410775) ✔；Android [53262410726](https://github.com/ACE-Guru-GSQ/-/actions/runs/53262410726) ✔ |
+| release.yml：双平台真实构建 + HAP/APK 验证 + Python XLSX 验证 + checksums → annotated Tag `v1.2.0` → Published Release | run [53262410758](https://github.com/ACE-Guru-GSQ/-/actions/runs/53262410758) ✔（18/18 步骤成功，含"发布结果确认"断言非 Draft、HAP/APK/checksums 资产齐全） |
+| 产物下载复验（`sha256sum -c checksums.sha256`） | HAP、APK 均 OK；HAP ZIP CRC 全量通过、`requestPermissions: []`；APK 含模型与许可署名资产、合并清单零权限 |
 
 ## 8. 未验证项清单（如实标注）
 
