@@ -11,7 +11,6 @@ import java.awt.Graphics2D
 import java.awt.GraphicsEnvironment
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
-import java.util.Locale
 
 /**
  * 桌面 OCR 冒烟测试（真实推理）：用 Java2D 渲染一段中文 + 数字文本，经 RapidOCR4j 识别后必须得到带坐标的文本段。
@@ -49,12 +48,16 @@ class DesktopOcrSmokeTest {
     private fun cjkFont(): Font = cjkFontRaw() ?: Font(Font.SANS_SERIF, Font.PLAIN, 36)
 
     private fun cjkFontRaw(): Font? {
-        val names = GraphicsEnvironment.getLocalGraphicsEnvironment().availableFontFamilyLabels
-        val preferred = listOf("Microsoft YaHei", "微软雅黑", "SimSun", "宋体", "Noto Sans CJK SC", "Noto Sans CJK JP", "WenQuanYi Micro Hei", "PingFang SC", "Source Han Sans SC", "Droid Sans Fallback")
+        val labels: Array<String> = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()
+        val preferred = listOf("Microsoft YaHei", "微软雅黑", "SimSun", "宋体", "SimHei", "黑体", "Noto Sans CJK SC", "Noto Sans CJK JP",
+            "Noto Sans CJK TC", "WenQuanYi Micro Hei", "PingFang SC", "Source Han Sans SC", "Droid Sans Fallback", "Microsoft JhengHei", "Yu Gothic", "Meiryo", "Malgun Gothic")
         for (p in preferred) {
-            val f = names.firstOrNull { it.equals(p, ignoreCase = true) || it.lowercase(Locale.ROOT).contains(p.lowercase(Locale.ROOT).substringBefore(' ')) }
+            val f = labels.firstOrNull { it.equals(p, ignoreCase = true) }
             if (f != null) return Font(f, Font.PLAIN, 36)
         }
-        return null
+        val hints = listOf("YaHei", "SimSun", "SimHei", "Noto Sans CJK", "WenQuanYi", "Source Han", "Droid Sans Fallback", "PingFang", "Heiti", "Songti", "JhengHei", "Gothic", "Meiryo", "Malgun")
+        val f2 = labels.firstOrNull { fam -> hints.any { h -> fam.contains(h, ignoreCase = true) } }
+        return if (f2 != null) Font(f2, Font.PLAIN, 36) else null
     }
+
 }

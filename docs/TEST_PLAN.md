@@ -107,5 +107,5 @@ GitHub Actions `core-tests.yml`（job `node-tests`）：Node 24 运行 `node tes
 ## 十、v2.0 新增测试（全部已本地执行）
 - Node（`node tests/run.mjs`）：131 项通过（含 `ListLayoutParser.test.ts` 19 项、`V2Core.test.ts` 10 项、`V2Modules.test.ts` 6 项、`GoldenBrokerTrades.test.ts` 12 项）+ 类型检查 + 一致性审计 359 项。
 - Kotlin `shared`（kotlinc 2.4.20 本地执行；CI 由 Android 工程以 Kotlin 1.9.24 复跑）：111 项通过，含 golden 集对拍（11 个夹具，TS 与 Kotlin 输出一致）。
-- 桌面层 `desktop/app`（CI 在 Windows 运行器执行）：`DesktopCoreTest` 8 项（EXIF 方向、旋转变换、OCR 结果映射、忽略区域、设置、导出、SHA256）+ `DesktopOcrSmokeTest` 真实推理冒烟。
+- 桌面层 `desktop/app`（本地 Linux 沙箱与 CI Windows 运行器均执行）：`DesktopCoreTest` 8 项（EXIF 方向、旋转变换、OCR 结果映射、忽略区域、设置、导出、SHA256）+ `DesktopOcrSmokeTest` 真实推理冒烟（RapidOCR4j + ONNX Runtime + OpenCV 原生库加载并识别 Java2D 渲染的中文 / 数字文本）。
 - 未覆盖（如实标注）：真实券商截图（golden 集为合成夹具，规格目标 ≥50 张真实截图未达成）、Windows 真机交互、RapidOCR4j 耗时 / 内存、MSI 安装流程、SmartScreen 提示。

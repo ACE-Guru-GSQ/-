@@ -19,7 +19,7 @@
 | ArkTS 核心测试 | `node tests/run.mjs` | 131 项通过，类型检查通过 |
 | 一致性与离线审计 | `node scripts/consistency_check.mjs` | 359 项通过（新增第 13 节：桌面离线扫描、许可白名单、模板双份一致、golden ≥10、Windows 工作流、三端版本） |
 | Kotlin 核心测试 | kotlinc 2.4.20 本地执行；CI 由 Android 工程以 Kotlin 1.9.24 复跑 | 111 项通过，golden 11 夹具与 TS 一致 |
-| 桌面层测试 | kotlinc 本地编译 + JUnit；CI 在 windows-2022 复跑 | 8 项通过；界面层前端类型检查无诊断 |
+| 桌面层测试 | kotlinc 2.4.20 本地编译 + JUnit（Linux 沙箱，onnxruntime 1.13.1）；CI 在 windows-2022 以 onnxruntime 1.18.0 复跑 | 9 项通过（含 RapidOCR4j 真实推理冒烟：渲染的「证券名称 600519 / 成交价格 163.2」被正确识别）；界面层前端类型检查无诊断 |
 | 独立交叉验证 | `scripts/verify_xlsx.py --strict`（CI） | 通过 |
 | CI | `node-tests` / `HarmonyOS hvigor assembleHap` / `Android gradle assembleDebug` / `Windows desktop build (portable exe)` | 见本 PR 检查页 |
 
