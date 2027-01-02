@@ -3,11 +3,13 @@ package com.oitx.tableconverter.pipeline
 import com.oitx.tableconverter.core.model.GridLines
 import com.oitx.tableconverter.core.model.OcrPageResult
 import com.oitx.tableconverter.core.model.TableGrid
+import com.oitx.tableconverter.core.model.TextItem
 import com.oitx.tableconverter.core.ocr.OcrResultNormalizer
 import com.oitx.tableconverter.core.ocr.RecognitionLogic.PageRecognition
 import com.oitx.tableconverter.core.ocr.RecognitionLogic
 import com.oitx.tableconverter.core.rapidtable.RapidTableResult
 import com.oitx.tableconverter.core.rapidtable.RapidTableEngine
+import com.oitx.tableconverter.core.template.TemplateOptions
 import com.oitx.tableconverter.history.HistoryStore
 import com.oitx.tableconverter.ocr.OcrEngine
 
@@ -52,7 +54,11 @@ class PipelineController(
     /** 页面处理完毕（成功或失败）后释放图像资源（Android：Bitmap.recycle） */
     private val pageReleaser: (PreprocessedPage) -> Unit = {},
     /** 可选：RapidTable 表格结构模型引擎（null = 仅几何算法） */
-    private val tableEngine: ((PreprocessedPage, OcrPageResult) -> RapidTableResult?)? = null
+    private val tableEngine: ((PreprocessedPage, OcrPageResult) -> RapidTableResult?)? = null,
+    /** 可选：券商成交模板解析选项（编码口径 / 方向列 / 列冲突选定），null = 默认选项 */
+    private val templateOptions: (() -> TemplateOptions?)? = null,
+    /** 可选：文本颜色角色采样（图像句柄 + OCR 条目 → 原地写入 colorRole），null = 不采样 */
+    private val colorSampler: ((Any, MutableList<TextItem>) -> Unit)? = null
 ) {
 
     fun run(
@@ -129,7 +135,11 @@ class PipelineController(
         return PipelineOutput(taskId, grids, names, thumbnails, sourcePaths, degraded, failed, warnings)
     }
 
-    /** OCR → 归一化 → 表格结构（模型优先，几何回退）→ 决策（首次识别与"重新识别"共用） */
+    /**
+     * OCR → 归一化 → 统一决策（首次识别与"重新识别"共用）：
+     * 券商成交模板 → 端侧结构模型（置信度与文本单元格占比过门限才采用）→ 几何算法。
+     * 决策顺序只在 RecognitionLogic 一处实现，模型以回调注入。
+     */
     fun recognize(pre: PreprocessedPage): PageRecognition {
         val raw = try {
             engine.recognize(pre.imageHandle, pre.width, pre.height)
@@ -137,25 +147,28 @@ class PipelineController(
             throw OcrFailedException("系统文字识别失败：" + (e.message ?: e.javaClass.simpleName))
         }
         val ocr: OcrPageResult = OcrResultNormalizer.normalize(raw, pre.width, pre.height)
-
-        // 表格结构模型优先：命中则直接使用模型网格；未命中/异常/置信度不足回退几何算法
-        val te = tableEngine
-        if (te != null && !ocr.degraded && ocr.items.isNotEmpty()) {
-            val modelResult = try {
-                te(pre, ocr)
+        // 文本颜色角色采样（供券商模板按颜色判定买卖方向；失败不阻断）
+        if (!ocr.degraded && colorSampler != null) {
+            try {
+                colorSampler.invoke(pre.imageHandle, ocr.items)
             } catch (e: Exception) {
-                null
-            }
-            if (modelResult != null && RapidTableEngine.accept(modelResult.grid, modelResult.score)) {
-                val grid = modelResult.grid
-                return PageRecognition(
-                    grid = grid,
-                    warnings = grid.warnings.toList(),
-                    mode = MODEL_MODE
-                )
+                // 颜色采样失败 → 方向仅按文字 / 符号判定
             }
         }
-        return RecognitionLogic.buildPageGrid(ocr, pre.gridLines, pre.width, pre.height)
+        val options = RecognitionLogic.RecognizeOptions()
+        templateOptions?.invoke()?.let { options.templateOptions = it }
+        val te = tableEngine
+        if (te != null) {
+            options.model = { ocrResult: OcrPageResult ->
+                val modelResult = try {
+                    te(pre, ocrResult)
+                } catch (e: Exception) {
+                    null
+                }
+                if (modelResult != null && RapidTableEngine.accept(modelResult.grid, modelResult.score)) modelResult.grid else null
+            }
+        }
+        return RecognitionLogic.buildPageGrid(ocr, pre.gridLines, pre.width, pre.height, options)
     }
 
     /** 重新识别单图 */

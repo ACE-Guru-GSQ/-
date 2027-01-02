@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import com.oitx.tableconverter.R
 import com.oitx.tableconverter.core.model.TableCell
+import com.oitx.tableconverter.core.model.ReviewState
 import com.oitx.tableconverter.core.model.TableGrid
 import com.oitx.tableconverter.core.table.EditOps
 import com.oitx.tableconverter.core.ocr.RecognitionLogic
@@ -87,7 +88,7 @@ class TableGridView(context: Context) : View(context) {
         setMeasuredDimension(w, h)
     }
 
-    private class View4(val r: Int, val c: Int, val spanR: Int, val spanC: Int, val text: String, val low: Boolean, val header: Boolean, val rect: RectF)
+    private class View4(val r: Int, val c: Int, val spanR: Int, val spanC: Int, val text: String, val low: Boolean, val header: Boolean, val rect: RectF, val review: String = "")
 
     private fun buildViews(): List<View4> {
         val out = mutableListOf<View4>()
@@ -108,7 +109,7 @@ class TableGridView(context: Context) : View(context) {
             val left = colOffsets[c].toFloat()
             val top = (r * rowH).toFloat()
             out.add(View4(r, c, spanR, spanC, cell?.text ?: "", cell?.lowConfidence == true, grid.hasHeader && r == 0,
-                RectF(left, top, left + w, top + rowH * spanR)))
+                RectF(left, top, left + w, top + rowH * spanR), cell?.review ?: ""))
         }
         return out
     }
@@ -125,6 +126,9 @@ class TableGridView(context: Context) : View(context) {
         for (v in buildViews()) {
             fill.color = when {
                 inSelection(v.r, v.c) -> (if (isDark()) 0x1F3A5F else 0xD3E3FD)
+                // v2.0 导入预览态：对账不符（红）/ 待处理（黄）/ 去重跳过（灰）
+                v.review == ReviewState.MISMATCH -> (if (isDark()) 0x5A1F24 else 0xF8D7DA)
+                v.review == ReviewState.DUPLICATE -> (if (isDark()) 0x1C2230 else 0xE5E7EB)
                 v.low -> lowColor
                 v.header -> (if (isDark()) 0x223047 else 0xE8EEF7)
                 else -> (if (isDark()) 0x131C2B else Color.WHITE)

@@ -1,0 +1,91 @@
+# Windows 桌面持续集成：PR 与每次推送时在 Windows 运行器上真实执行 Gradle 构建。
+# 步骤：检出 → JDK 17 → Kotlin 核心单元测试（含 SLANet 真实模型推理）→ 桌面层单元测试（含 RapidOCR4j 真实推理冒烟）
+#      → 便携版（createDistributable：app 目录，解压即用，内含运行时）→ 可选 MSI → 产物与 SHA256 校验
+#      → 便携版 zip + checksums 上传 Artifact（正式发布由 windows-release.yml 在 Release 发布后上传）
+name: windows-build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-build:
+    name: Windows desktop build (portable exe)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 配置 JDK 17（与其它平台构建一致；jpackage 需要完整 JDK）
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 缓存 Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: 读取版本号（AppScope/app.json5 → 唯一来源）
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(python3 - <<'EOF'
+          import json, re
+          text = open('AppScope/app.json5', encoding='utf-8').read()
+          text = re.sub(r'//.*$', '', text, flags=re.M)
+          version = json.loads(text)['app']['versionName']
+          assert re.fullmatch(r'\d+\.\d+\.\d+', version), '非法版本号: ' + version
+          print(version)
+          EOF
+          )
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: 核心测试 + 桌面测试 + 便携版 + MSI（真实构建）
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd desktop
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain :shared:test :app:test :app:createDistributable :app:packageMsi 2>&1 | tee gradle-build.log
+          grep -q "BUILD SUCCESSFUL" gradle-build.log
+
+      - name: 产物整理（便携 zip / MSI / checksums.sha256）
+        shell: bash
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd desktop
+          APP_DIR="app/build/compose/binaries/main/app/OfflineTableConverter"
+          EXE="$APP_DIR/OfflineTableConverter.exe"
+          test -s "$EXE"
+          test -d "$APP_DIR/app"
+          test -d "$APP_DIR/runtime"
+          MSI=$(find app/build/compose/binaries/main/msi -name '*.msi' -size +1k | head -1)
+          test -n "$MSI"
+          cd ../..
+          mkdir -p dist
+          PORTABLE="offline-table-converter-v${VERSION}-windows-portable.zip"
+          MSI_NAME="offline-table-converter-v${VERSION}-windows-setup.msi"
+          ( cd desktop/app/build/compose/binaries/main/app && powershell -NoProfile -Command "Compress-Archive -Path 'OfflineTableConverter' -DestinationPath '$GITHUB_WORKSPACE/dist/$PORTABLE' -Force" )
+          cp "$MSI" "dist/$MSI_NAME"
+          ( cd dist && sha256sum "$PORTABLE" "$MSI_NAME" > checksums-windows.sha256 && cat checksums-windows.sha256 )
+
+      - name: 上传 Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-desktop
+          path: |
+            dist/*.zip
+            dist/*.msi
+            dist/checksums-windows.sha256
+            desktop/gradle-build.log
+            shared/build/reports/tests/**
+            desktop/app/build/reports/tests/**
+          if-no-files-found: warn

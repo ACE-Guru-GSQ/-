@@ -91,3 +91,12 @@ v1.1.0 最终质量审计（历史任务验收矩阵、审查、修复、测试�
 ## License
 
 MIT
+
+## Windows 桌面版（v2.0 新增）
+
+- 技术栈：Compose Multiplatform Desktop 1.13.0（JVM，Kotlin 2.4.20）+ RapidOCR4j 1.0.3（Apache-2.0，ONNX Runtime 1.18 + OpenCV，PP-OCRv4 模型随包）；核心算法与 Android 共用仓库根 `shared/`（不为桌面单独复制一份核心）。
+- 产物：GitHub Release 中的 `offline-table-converter-vX.Y.Z-windows-portable.zip`（**解压即用**：解压后运行 `OfflineTableConverter\OfflineTableConverter.exe`，内含运行时，无需安装 Java）与可选的 `…-windows-setup.msi`；校验值见 `checksums-windows.sha256`。
+- 使用：拖拽图片到窗口 / 「导入图片」/ 「粘贴剪贴板」（截图后直接粘贴）→ 自动识别 → 在表格中点击单元格修改、处理列冲突 → 「导出…」选择 Excel（.xlsx）或 CSV。
+- 完全离线：无网络栈代码、无更新器 / 遥测 / 账号、不开 HTTP 接口（`node scripts/consistency_check.mjs` 第 13 节对桌面源码做静态扫描）。数据目录 `%LOCALAPPDATA%\OfflineTableConverter\`（历史任务 + 设置），设置页提供「清除全部数据」。
+- **未签名**：可执行文件没有代码签名证书，首次运行 Windows SmartScreen 会提示"已保护你的电脑"，需选择「更多信息 → 仍要运行」。这是未购买签名证书的如实结果，不是安全问题的信号。
+- 验证边界（如实标注）：CI 在 Windows 运行器上完成真实编译、核心测试（含 SLANet 真实推理）与 RapidOCR4j 推理冒烟测试；**未在真实用户桌面做断网首次 OCR / 安装 / 拖拽交互的人工验收**，RapidOCR4j 的实际耗时与内存占用未测量。

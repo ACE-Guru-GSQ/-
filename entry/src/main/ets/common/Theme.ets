@@ -25,6 +25,8 @@ export interface Palette {
   error: string;
   lowConf: string;
   lowConfBg: string;
+  /** v2.0 复核状态：对账不符行底色 */
+  errorContainer: string;
 }
 
 export interface SeedOption {
@@ -117,7 +119,7 @@ export class AppTheme {
         surface: '#FFFFFF', onSurface: '#1F1F1F', surfaceContainer: '#F0F4F9',
         surfaceVariant: '#EEF1F5', onSurfaceVariant: '#444746',
         outline: '#C4C7C5', outlineVariant: '#E2E3E1', background: '#F8FAFD',
-        error: '#B3261E', lowConf: '#B45309', lowConfBg: '#FEF3C7'
+        error: '#B3261E', lowConf: '#B45309', lowConfBg: '#FEF3C7', errorContainer: '#F9DEDC'
       },
       dark: {
         primary: '#A8C7FA', onPrimary: '#062E6F', primaryContainer: '#0842A0', onPrimaryContainer: '#D3E3FD',
@@ -125,7 +127,7 @@ export class AppTheme {
         surface: '#131314', onSurface: '#E3E3E3', surfaceContainer: '#1B1B1D',
         surfaceVariant: '#222225', onSurfaceVariant: '#C4C7C5',
         outline: '#8E918F', outlineVariant: '#444746', background: '#0F0F10',
-        error: '#F2B8B5', lowConf: '#FBBF24', lowConfBg: '#3A2E10'
+        error: '#F2B8B5', lowConf: '#FBBF24', lowConfBg: '#3A2E10', errorContainer: '#410E0B'
       }
     },
     {
@@ -137,7 +139,7 @@ export class AppTheme {
         surface: '#FFFFFF', onSurface: '#1B1C1A', surfaceContainer: '#F1F4EF',
         surfaceVariant: '#EDEFEA', onSurfaceVariant: '#444744',
         outline: '#C5C8C2', outlineVariant: '#E3E4DF', background: '#F7FAF5',
-        error: '#B3261E', lowConf: '#B45309', lowConfBg: '#FEF3C7'
+        error: '#B3261E', lowConf: '#B45309', lowConfBg: '#FEF3C7', errorContainer: '#F9DEDC'
       },
       dark: {
         primary: '#97D495', onPrimary: '#0E3818', primaryContainer: '#1B5123', onPrimaryContainer: '#C4EED0',
@@ -145,7 +147,7 @@ export class AppTheme {
         surface: '#131412', onSurface: '#E3E4E0', surfaceContainer: '#1B1D1A',
         surfaceVariant: '#222420', onSurfaceVariant: '#C5C8C2',
         outline: '#8F928C', outlineVariant: '#444744', background: '#0F100E',
-        error: '#F2B8B5', lowConf: '#FBBF24', lowConfBg: '#3A2E10'
+        error: '#F2B8B5', lowConf: '#FBBF24', lowConfBg: '#3A2E10', errorContainer: '#410E0B'
       }
     },
     {
@@ -157,7 +159,7 @@ export class AppTheme {
         surface: '#FFFFFF', onSurface: '#1C1B1F', surfaceContainer: '#F3F1FA',
         surfaceVariant: '#EFEDF5', onSurfaceVariant: '#46464F',
         outline: '#C7C5D0', outlineVariant: '#E4E2EB', background: '#F9F8FC',
-        error: '#B3261E', lowConf: '#B45309', lowConfBg: '#FEF3C7'
+        error: '#B3261E', lowConf: '#B45309', lowConfBg: '#FEF3C7', errorContainer: '#F9DEDC'
       },
       dark: {
         primary: '#C3BCFF', onPrimary: '#241273', primaryContainer: '#3D31B0', onPrimaryContainer: '#E3DEFF',
@@ -165,7 +167,7 @@ export class AppTheme {
         surface: '#141318', onSurface: '#E5E1E9', surfaceContainer: '#1C1A21',
         surfaceVariant: '#232228', onSurfaceVariant: '#C7C5D0',
         outline: '#918F9A', outlineVariant: '#46464F', background: '#100F14',
-        error: '#F2B8B5', lowConf: '#FBBF24', lowConfBg: '#3A2E10'
+        error: '#F2B8B5', lowConf: '#FBBF24', lowConfBg: '#3A2E10', errorContainer: '#410E0B'
       }
     },
     {
@@ -177,7 +179,7 @@ export class AppTheme {
         surface: '#FFFFFF', onSurface: '#1A1C1D', surfaceContainer: '#EFF4F5',
         surfaceVariant: '#ECF0F1', onSurfaceVariant: '#43474A',
         outline: '#C3C8CB', outlineVariant: '#E1E4E6', background: '#F7FAFB',
-        error: '#B3261E', lowConf: '#B45309', lowConfBg: '#FEF3C7'
+        error: '#B3261E', lowConf: '#B45309', lowConfBg: '#FEF3C7', errorContainer: '#F9DEDC'
       },
       dark: {
         primary: '#5AD5EC', onPrimary: '#003642', primaryContainer: '#005061', onPrimaryContainer: '#B4EBFF',
@@ -185,7 +187,7 @@ export class AppTheme {
         surface: '#121415', onSurface: '#E2E4E5', surfaceContainer: '#1A1C1E',
         surfaceVariant: '#212426', onSurfaceVariant: '#C3C8CB',
         outline: '#8D9295', outlineVariant: '#43474A', background: '#0E1011',
-        error: '#F2B8B5', lowConf: '#FBBF24', lowConfBg: '#3A2E10'
+        error: '#F2B8B5', lowConf: '#FBBF24', lowConfBg: '#3A2E10', errorContainer: '#410E0B'
       }
     }
   ];

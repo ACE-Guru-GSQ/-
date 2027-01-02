@@ -283,11 +283,28 @@ export class TableStructureEngine {
     const warnings: string[] = [];
     for (let r = 0; r < rowCount; r++) {
       const rowItems = core[r].items.slice().sort((a, b) => a.box.x0 - b.box.x0);
+      const cuts = TableStructureEngine.bandCuts(bands);
       for (const it of rowItems) {
-        const cSpan = TableStructureEngine.spanBands(it.box.x0, it.box.x1, TableStructureEngine.bandCuts(bands));
-        const col = Math.min(cSpan.first, colCount - 1);
-        const colSpan = Math.min(cSpan.last, colCount - 1) - col + 1;
-        TableStructureEngine.placeCell(cells, coverage, r, col, 1, colSpan, it.text.trim(), it.conf, warnings);
+        const cSpan = TableStructureEngine.spanBands(it.box.x0, it.box.x1, cuts);
+        let col = Math.min(cSpan.first, colCount - 1);
+        let colSpan = Math.min(cSpan.last, colCount - 1) - col + 1;
+        const text = it.text.trim();
+        // v2.0 右对齐数字归列：价格 / 数量 / 金额多为右对齐，较宽的数字会向左探入相邻列带；
+        // 此时按「右边界最接近的列带」归列，避免把两列并成一个跨列单元格（扭曲列心）
+        if (colSpan > 1 && TableStructureEngine.isNumericText(text)) {
+          let best = col;
+          let bestD = Number.MAX_VALUE;
+          for (let b = col; b < col + colSpan && b < colCount; b++) {
+            const d = Math.abs(cuts[b + 1] - it.box.x1);
+            if (d < bestD) {
+              bestD = d;
+              best = b;
+            }
+          }
+          col = best;
+          colSpan = 1;
+        }
+        TableStructureEngine.placeCell(cells, coverage, r, col, 1, colSpan, text, it.conf, warnings);
       }
     }
     TableStructureEngine.fillEmptyCells(cells, coverage, rowCount, colCount);
@@ -304,6 +321,11 @@ export class TableStructureEngine {
     grid.hasHeader = TableStructureEngine.detectHeader(grid);
     const res: GroupResult = { grid: grid, title: '', notes: [] };
     return res;
+  }
+
+  /** 右对齐数字文本（含货币符号、千分位、小数、百分号、单位） */
+  static isNumericText(text: string): boolean {
+    return /^[\s¥￥$€£(（]*[\d,\s]+(\.\d+)?%?[\s)）元股]*$/.test(text) && /\d/.test(text);
   }
 
   private static bandCuts(bands: Box[]): number[] {

@@ -9,6 +9,7 @@
  *  7. 零权限申请（完全离线）
  *  8. 网络类 API 静态扫描
  *  9. 第三方复用资产完整性（RapidOCR AAR / SLANet 模型 SHA256、许可与来源文件）
+ * 13. v2.0：桌面端离线静态扫描、许可证禁用清单、模板资产双份一致、golden 集规模、Windows 工作流与三端版本一致
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -232,6 +233,104 @@ for (const f of walkAll('.')) {
   if (secretPattern.test(read(f))) errors.push('发现疑似密钥/Token: ' + f);
 }
 ok(scanned > 20, '密钥扫描应覆盖仓库文件（实际 ' + scanned + '）');
+
+// ---------- 13. v2.0 桌面端 / 模板 / 许可证治理 ----------
+const deskWf = read('.github/workflows/windows-build.yml');
+const deskRelWf = read('.github/workflows/windows-release.yml');
+ok(/name:\s*Windows desktop build \(portable exe\)/.test(deskWf), 'windows-build.yml 必须保留 job 名 "Windows desktop build (portable exe)"');
+ok(/pull_request/.test(deskWf) && /:shared:test/.test(deskWf) && /:app:test/.test(deskWf) && /createDistributable/.test(deskWf) && /packageMsi/.test(deskWf),
+  'Windows CI 必须在 pull_request 上运行核心测试、桌面测试、便携版与 MSI 打包');
+ok(/runs-on:\s*windows-2022/.test(deskWf), 'Windows 产物必须在 Windows 运行器上构建（jpackage 不支持交叉打包）');
+ok(/AppScope\/app\.json5/.test(deskWf) && /checksums-windows\.sha256/.test(deskWf), 'Windows CI 版本号必须来自 AppScope/app.json5 并产出 checksums-windows.sha256');
+ok(/release:[\s\S]*types:\s*\[published\]/.test(deskRelWf) && /gh release upload/.test(deskRelWf), 'windows-release.yml 必须在 Release 发布后追加产物');
+ok(/contents:\s*write/.test(deskRelWf) && !/write-all/.test(deskRelWf), 'Windows 发布工作流权限仅限 contents: write');
+ok(!/--clobber/.test(deskRelWf), 'Windows 发布不得覆盖已有 Release 产物');
+ok(!fs.existsSync('android/core'), 'Kotlin 核心已迁移到仓库根 shared/，不得保留 android/core 副本（单一核心）');
+for (const f of ['desktop/settings.gradle.kts', 'android/settings.gradle.kts']) {
+  ok(/project\(":(core|shared)"\)\.projectDir = file\("\.\.\/shared"\)/.test(read(f)), f + ' 必须把核心模块指向仓库根 shared/（Android 与桌面共用同一份核心）');
+}
+ok(/google\(\)/.test(read('desktop/settings.gradle.kts')), 'desktop/settings.gradle.kts 必须声明 Google Maven（androidx.compose.* 运行时）');
+
+// 桌面源码离线扫描：不得出现网络栈、更新器、遥测、外部进程、WebView
+const deskNet = /java\.net\.|javax\.net\.|HttpClient|URLConnection|\bSocket\b|ServerSocket|Desktop\.getDesktop|\.browse\(|Runtime\.getRuntime\(\)\.exec|ProcessBuilder|telemetry|analytics|crashlytics|sentry|firebase|okhttp|retrofit|WebView|JEditorPane|\.setPage\(/i;
+const deskAllowed = /不访问网络|不联网|无网络|离线|网络代码|任何网络/;
+for (const f of walk('desktop/app/src/main')) {
+  if (!/\.(kt|kts)$/.test(f)) continue;
+  const lines = read(f).split('\n');
+  let hit = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (deskNet.test(lines[i]) && !deskAllowed.test(lines[i])) {
+      hit++;
+      errors.push(f + ':' + (i + 1) + ' 桌面端疑似网络/遥测/外部进程代码: ' + lines[i].trim().substring(0, 80));
+    }
+  }
+  ok(hit === 0, f + ' 必须通过离线扫描');
+}
+
+// 许可证禁用清单：所有 Gradle 依赖坐标不得命中 GPL 家族 / 商业 SDK / 云 OCR；桌面端依赖必须在 MIT/Apache-2.0 允许清单内
+const deniedDep = /gpl|aspose|abbyy|compdfkit|pdftron|azure|cognitiveservices|aliyun|alibaba|tencentcloud|baidu|openai|paddle.*cloud|cloudocr|ocr\.space|tesseract|commercial|商业/i;
+const allowedDesktopDeps = new Set([
+  'io.github.hzkitty:rapidocr4j', 'com.microsoft.onnxruntime:onnxruntime', 'com.vaadin.external.google:android-json', 'org.slf4j:slf4j-nop'
+]);
+for (const f of ['desktop/app/build.gradle.kts', 'desktop/build.gradle.kts', 'shared/build.gradle.kts', 'android/app/build.gradle.kts']) {
+  const t = read(f);
+  const coords = [...t.matchAll(/"([A-Za-z0-9_.\-]+):[A-Za-z0-9_.\-]+(?::[A-Za-z0-9_.\-]+)?"/g)].map(m => m[1]);
+  for (const c of coords) ok(!deniedDep.test(c), f + ' 依赖命中许可证禁用清单: ' + c);
+  if (f === 'desktop/app/build.gradle.kts') {
+    for (const m of t.matchAll(/"((?:io|com|org)\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+(?::[A-Za-z0-9_.\-]+)?)"/g)) {
+      const gav = m[1];
+      const ga = gav.split(':').slice(0, 2).join(':');
+      const known = allowedDesktopDeps.has(ga) || /^org\.jetbrains\.(compose|kotlin)/.test(ga) || /^junit:junit$/.test(ga);
+      ok(known, 'desktop/app 新增依赖 ' + ga + ' 不在 MIT/Apache-2.0 允许清单内（如许可合规请同步更新 licenses/THIRD_PARTY.md 与本清单）');
+    }
+  }
+  ok(!/NOASSERTION/.test(t), f + ' 不得引入许可证为 NOASSERTION 的依赖');
+}
+const thirdParty = read('licenses/THIRD_PARTY.md');
+for (const needle of ['RapidOCR4j', 'rapidocr4j', 'onnxruntime', 'Compose Multiplatform', 'ddfc6c97ee4db2a5e9de4de8b6a14508a39d42d228503219fdfebfac364885e3', 'Apache-2.0', 'MIT']) {
+  ok(thirdParty.includes(needle), 'licenses/THIRD_PARTY.md 缺少署名/登记项: ' + needle);
+}
+// 引入项中不得出现 GPL 家族 / NOASSERTION；例外说明仅允许：禁用清单本身、jpackage 内置 JRE 的 GPLv2 + Classpath Exception（Java 桌面常规形态，非本项目依赖库）
+const gplLines = thirdParty.split('\n').filter(l => /GPL|NOASSERTION/.test(l) && !/禁用|禁止|不得|排除|红线|Classpath Exception/.test(l));
+ok(gplLines.length === 0, 'licenses/THIRD_PARTY.md 不得把 GPL / NOASSERTION 组件列为引入项' + (gplLines.length ? '：' + gplLines[0].substring(0, 60) : ''));
+
+// 模板资产双份一致（ArkTS 资产 == Kotlin 资源），golden 集规模
+const tplA = 'entry/src/main/ets/core/template/assets/broker_trades_v1.json';
+const tplB = 'shared/src/main/resources/templates/broker_trades_v1.json';
+ok(fs.existsSync(tplA) && fs.existsSync(tplB), '缺少券商模板资产（ArkTS / Kotlin 两份）');
+if (fs.existsSync(tplA) && fs.existsSync(tplB)) {
+  ok(sha256(tplA) === sha256(tplB), 'ArkTS 模板资产与 Kotlin 模板资源必须逐字节一致（由 scripts/export_template_json.mjs 同步生成）');
+  checks++;
+}
+ok(fs.existsSync('scripts/export_template_json.mjs'), '缺少模板资产导出脚本 scripts/export_template_json.mjs');
+if (fs.existsSync(tplA)) {
+  const tpl = JSON.parse(read(tplA));
+  ok(tpl.id === 'broker_trades_v1' && Array.isArray(tpl.output?.header) && tpl.output.header.length === 6, '券商模板必须输出六列规范表头');
+  ok(Array.isArray(tpl.columns) && tpl.columns.some(c => Array.isArray(c.aliases) && c.aliases.includes('成交日期')), '券商模板必须包含成交日期列别名');
+}
+const goldenDir = 'tests/golden/broker_trades';
+const goldenFiles = fs.existsSync(goldenDir) ? fs.readdirSync(goldenDir).filter(n => n.endsWith('.json')) : [];
+ok(goldenFiles.length >= 10, '券商 golden 集至少 10 个夹具（当前 ' + goldenFiles.length + '；规格目标 ≥50 张真实截图，未达成前如实标注）');
+let negativeFixtures = 0;
+for (const g of goldenFiles) {
+  const fx = JSON.parse(read(path.join(goldenDir, g)));
+  ok(Array.isArray(fx.items) && fx.expected && typeof fx.expected.matched === 'boolean', g + ' 缺少 items / expected.matched');
+  if (fx.expected && fx.expected.matched === false) negativeFixtures++;
+}
+ok(negativeFixtures >= 1, 'golden 集必须包含至少一个反例（非成交表格不命中模板）');
+
+// 三端版本一致：HarmonyOS = Android = 桌面（packageVersion 与 BuildInfo.VERSION）；versionCode 同步
+const hapVersion = (appJson.match(/"versionName"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+)"/) || [])[1];
+const hapCode = parseInt((appJson.match(/"versionCode"\s*:\s*([0-9]+)/) || [])[1], 10);
+const deskGradle = read('desktop/app/build.gradle.kts');
+const deskVersion = (deskGradle.match(/packageVersion = "([0-9]+\.[0-9]+\.[0-9]+)"/) || [])[1];
+const deskBuildInfo = (read('desktop/app/src/main/kotlin/com/oitx/tableconverter/desktop/Main.kt').match(/VERSION: String = "([0-9]+\.[0-9]+\.[0-9]+)"/) || [])[1];
+ok(deskVersion === hapVersion && deskBuildInfo === hapVersion, '桌面端版本（packageVersion / BuildInfo.VERSION）必须与 AppScope/app.json5 一致');
+const [maj, minr, patch] = (hapVersion || '0.0.0').split('.').map(Number);
+const expectedCode = maj * 10000 + minr * 100 + patch;
+ok(hapCode === expectedCode, 'HarmonyOS versionCode 必须与 versionName 同步（期望 ' + expectedCode + '，实际 ' + hapCode + '）');
+const androidCode = parseInt((appGradle.match(/versionCode = ([0-9]+)/) || [])[1], 10);
+ok(androidCode === expectedCode, 'Android versionCode 必须与 versionName 同步（期望 ' + expectedCode + '，实际 ' + androidCode + '）');
 
 // ---------- 结果 ----------
 console.log('校验项数:', checks);

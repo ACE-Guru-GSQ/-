@@ -1,7 +1,8 @@
 package com.oitx.tableconverter.image
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import com.oitx.tableconverter.core.image.ColorRoles
+import com.oitx.tableconverter.core.model.TextItem
 import android.graphics.Matrix
 import androidx.exifinterface.media.ExifInterface
 import com.oitx.tableconverter.core.image.ImageAlgorithms
@@ -113,5 +114,23 @@ class BitmapPreprocessor {
     companion object {
         const val DECODE_SIDE = 2400
         const val MAX_SIDE = 1600
+    }
+    /**
+     * v2.0：为 OCR 文本条目采样颜色角色（红 / 蓝 / 绿），供券商模板按颜色判定买卖方向。
+     * 只读取像素，不修改图像。
+     */
+    fun applyColorRoles(bmp: Bitmap, items: MutableList<TextItem>) {
+        if (items.isEmpty()) return
+        val argb = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(argb, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        val rgba = ByteArray(argb.size * 4)
+        for (i in argb.indices) {
+            val p = argb[i]
+            rgba[i * 4] = (p shr 16 and 0xFF).toByte()
+            rgba[i * 4 + 1] = (p shr 8 and 0xFF).toByte()
+            rgba[i * 4 + 2] = (p and 0xFF).toByte()
+            rgba[i * 4 + 3] = (p ushr 24 and 0xFF).toByte()
+        }
+        ColorRoles.apply(rgba, bmp.width, bmp.height, items)
     }
 }

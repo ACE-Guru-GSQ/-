@@ -1,0 +1,96 @@
+# Windows 正式发布：Release 发布后（release.yml 在 main 合并后创建 Tag 与 Release），在 Windows 上构建便携版与 MSI，
+# 上传到同一 Release（追加产物，不修改、不覆盖已有产物；同名产物已存在则跳过）。
+# 版本号唯一来源：Tag 名（vX.Y.Z，由 release.yml 从 AppScope/app.json5 创建）。
+name: windows-release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 已存在的 Release Tag（如 v2.0.0）
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows-release:
+    name: Windows portable exe + MSI → Release
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 配置 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 缓存 Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: 解析 Tag 与版本号
+        id: tag
+        shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$RELEASE_TAG}"
+          test -n "$TAG"
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "发布 Tag: $TAG / 版本: $VERSION"
+
+      - name: 核心测试 + 桌面测试 + 便携版 + MSI（真实构建）
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd desktop
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain :shared:test :app:test :app:createDistributable :app:packageMsi 2>&1 | tee gradle-build.log
+          grep -q "BUILD SUCCESSFUL" gradle-build.log
+
+      - name: 产物整理（便携 zip / MSI / checksums-windows.sha256）
+        shell: bash
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd desktop
+          APP_DIR="app/build/compose/binaries/main/app/OfflineTableConverter"
+          test -s "$APP_DIR/OfflineTableConverter.exe"
+          test -d "$APP_DIR/runtime"
+          MSI=$(find app/build/compose/binaries/main/msi -name '*.msi' -size +1k | head -1)
+          test -n "$MSI"
+          cd ../..
+          mkdir -p dist
+          PORTABLE="offline-table-converter-v${VERSION}-windows-portable.zip"
+          MSI_NAME="offline-table-converter-v${VERSION}-windows-setup.msi"
+          ( cd desktop/app/build/compose/binaries/main/app && powershell -NoProfile -Command "Compress-Archive -Path 'OfflineTableConverter' -DestinationPath '$GITHUB_WORKSPACE/dist/$PORTABLE' -Force" )
+          cp "$MSI" "dist/$MSI_NAME"
+          ( cd dist && sha256sum "$PORTABLE" "$MSI_NAME" > checksums-windows.sha256 && cat checksums-windows.sha256 )
+
+      - name: 上传到 Release（追加产物，不覆盖）
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          EXISTING=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          for f in dist/*.zip dist/*.msi dist/checksums-windows.sha256; do
+            name=$(basename "$f")
+            if echo "$EXISTING" | grep -qx "$name"; then
+              echo "已存在，跳过：$name"
+            else
+              gh release upload "$TAG" "$f"
+              echo "已上传：$name"
+            fi
+          done
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[].name)'

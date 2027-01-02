@@ -1,0 +1,177 @@
+{
+  "name": "cards_color_direction",
+  "description": "无方向文字，名称条目的颜色角色 blue → 卖出、red → 买入",
+  "options": {
+    "codeLength": 6,
+    "directionColumn": false,
+    "referenceYear": 2027,
+    "referenceMonth": 1,
+    "referenceDay": 2,
+    "chosen": []
+  },
+  "items": [
+    {
+      "text": "中国平安",
+      "box": [
+        40,
+        100,
+        110,
+        130
+      ],
+      "conf": 1,
+      "colorRole": "blue"
+    },
+    {
+      "text": "601318",
+      "box": [
+        180,
+        100,
+        250,
+        130
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "2026-12-11 09:35:24",
+      "box": [
+        40,
+        140,
+        270,
+        170
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "32.6",
+      "box": [
+        300,
+        140,
+        350,
+        170
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "100",
+      "box": [
+        400,
+        140,
+        460,
+        170
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "3260",
+      "box": [
+        520,
+        140,
+        700,
+        170
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "贵州茅台",
+      "box": [
+        40,
+        220,
+        110,
+        250
+      ],
+      "conf": 1,
+      "colorRole": "red"
+    },
+    {
+      "text": "600519",
+      "box": [
+        180,
+        220,
+        250,
+        250
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "2026-12-11 09:36:10",
+      "box": [
+        40,
+        260,
+        270,
+        290
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "1632.5",
+      "box": [
+        300,
+        260,
+        350,
+        290
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "100",
+      "box": [
+        400,
+        260,
+        460,
+        290
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "163250",
+      "box": [
+        520,
+        260,
+        700,
+        290
+      ],
+      "conf": 1,
+      "colorRole": ""
+    }
+  ],
+  "expected": {
+    "matched": true,
+    "preset": "",
+    "conflicts": [],
+    "rows": [
+      {
+        "cells": [
+          "2026-12-11 09:35:24",
+          "中国平安",
+          "601318",
+          "32.6",
+          "-100",
+          "3260"
+        ],
+        "review": "ok",
+        "direction": "SELL"
+      },
+      {
+        "cells": [
+          "2026-12-11 09:36:10",
+          "贵州茅台",
+          "600519",
+          "1632.5",
+          "100",
+          "163250"
+        ],
+        "review": "ok",
+        "direction": "BUY"
+      }
+    ]
+  }
+}

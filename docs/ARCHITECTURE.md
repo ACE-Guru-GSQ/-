@@ -92,3 +92,19 @@ filesDir/
 | ZIP 用 STORE 而非 DEFLATE | OOXML 允许 STORE；表格文件小，避免自研压缩算法的正确性风险 |
 | OCR 用系统端侧能力 | 无需在安装包内置模型、包体小；以适配器隔离，必要时可替换 |
 | 核心层纯 TS | 让算法可被 Node 真实测试（无模拟），同时保持 ArkTS 兼容 |
+
+## 九、v2.0：shared/ 核心、券商成交模板分支与 Windows 桌面端
+
+### 9.1 模块布局（单一核心）
+- `shared/`（纯 JVM Kotlin 模块，由 `android/core/` 迁入仓库根）：Android 以 `:core` 引入（`android/settings.gradle.kts` → `../shared`），Windows 桌面以 `:shared` 引入（`desktop/settings.gradle.kts` → `../shared`）。同一份源码分别由 Kotlin 1.9.24（Android 工程）与 Kotlin 2.4.20（桌面工程）编译，因此 `shared/` 只使用两套编译器都支持的语法。
+- `entry/src/main/ets/core/**`（ArkTS，擦除语法 TS）继续作为 HarmonyOS 核心；两套核心以 `tests/golden/broker_trades/*.json` 为共同基准（TS 与 Kotlin 对同一夹具输出必须一致）。
+- 模板定义单一来源：`core/template/BrokerTradesV1.ets` 的常量经 `scripts/export_template_json.mjs` 导出为 `entry/.../assets/broker_trades_v1.json` 与 `shared/src/main/resources/templates/broker_trades_v1.json`（逐字节一致，构建前校验）。
+
+### 9.2 识别分支优先级（RecognitionLogic.buildPageGrid）
+`empty → degraded → template → model（注入回调）→ lines → flow`
+- `template`：`ListLayoutParser` 按券商模板解析（有表头：别名 + 优先级 + 锚点列区域；无表头卡片：日期/时间行闭合一个记录块 + 数值槽位穷举分配）。疑似成交列表但未命中时把原因写入 `warnings` 并回退通用还原。
+- `model`：`ModelRouter` 先按线框 / 无框 / 列表分类，仅对 wired 表格走 SLANet；`accept(score ≥ 0.9, 文本单元格占比 ≥ 0.34)` 不过则回退几何算法。
+- 无框增强：`ImageAlgorithms.inferImplicitGrid`（留白投影推断隐式网格）与 `TableStructureEngine` 的右对齐数值列修正。
+
+### 9.3 桌面端（desktop/）
+`Main.kt`（窗口 / 拖拽 / 命令行参数）→ `AppState`（用例编排，单后台线程）→ `DesktopPipeline`（预处理 → RapidOCR4j → 归一化 → 忽略区域 → 颜色采样 → `RecognitionLogic.buildPageGrid`）→ `Exporter`（`MultiImagePlanner` → `XlsxWriter` / `CsvWriter`）。`DesktopHistoryStore` 复用 `HistoryCodec`，数据保存在 `%LOCALAPPDATA%\OfflineTableConverter\`。

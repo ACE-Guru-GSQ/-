@@ -12,8 +12,8 @@ android {
         applicationId = "com.oitx.tableconverter"
         minSdk = 24
         targetSdk = 34
-        versionCode = 10200
-        versionName = "1.2.0"
+        versionCode = 20000
+        versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             // 真机主流 ABI；x86/x86_64 仿真 ABI 不打包（显著减小 APK）

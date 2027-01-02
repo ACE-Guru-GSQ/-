@@ -7,7 +7,7 @@
 - 官方登记 SHA256：`ddfc6c97ee4db2a5e9de4de8b6a14508a39d42d228503219fdfebfac364885e3`（本仓库文件与之一致，下载后已校验）。
 - 许可：Apache-2.0。模型源自 PaddleOCR / PP-Structure（PaddlePaddle，Apache-2.0）。
 - 前后处理（预处理、解码、逻辑坐标、OCR 匹配）移植自 RapidAI/RapidTable（Apache-2.0）的 Python 实现，
-  Kotlin 移植位于 `android/core/src/main/kotlin/com/oitx/tableconverter/core/rapidtable/`，保留原作者署名。
+  Kotlin 移植位于 `shared/src/main/kotlin/com/oitx/tableconverter/core/rapidtable/`，保留原作者署名。
 
 ## android/app/libs/OcrLibrary-0.1.0-release.aar
 

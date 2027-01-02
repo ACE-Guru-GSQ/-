@@ -1,0 +1,119 @@
+{
+  "name": "negative_expense_table",
+  "description": "普通报销表不应被券商模板匹配",
+  "options": {
+    "codeLength": 6,
+    "directionColumn": false,
+    "referenceYear": 2027,
+    "referenceMonth": 1,
+    "referenceDay": 2,
+    "chosen": []
+  },
+  "items": [
+    {
+      "text": "日期",
+      "box": [
+        40,
+        100,
+        130,
+        130
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "名称",
+      "box": [
+        200,
+        100,
+        290,
+        130
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "金额",
+      "box": [
+        420,
+        100,
+        510,
+        130
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "2026-12-11",
+      "box": [
+        40,
+        150,
+        130,
+        180
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "打车费",
+      "box": [
+        200,
+        150,
+        290,
+        180
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "32.6",
+      "box": [
+        420,
+        150,
+        510,
+        180
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "2026-12-12",
+      "box": [
+        40,
+        200,
+        130,
+        230
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "餐费",
+      "box": [
+        200,
+        200,
+        290,
+        230
+      ],
+      "conf": 1,
+      "colorRole": ""
+    },
+    {
+      "text": "58",
+      "box": [
+        420,
+        200,
+        510,
+        230
+      ],
+      "conf": 1,
+      "colorRole": ""
+    }
+  ],
+  "expected": {
+    "matched": false,
+    "preset": "",
+    "conflicts": [],
+    "rows": []
+  }
+}
