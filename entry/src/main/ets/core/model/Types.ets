@@ -113,6 +113,8 @@ export interface OcrPageResult {
   pageHeight: number;
   /** true 表示 OCR 引擎未提供文本坐标，表格还原降级为逐行模式 */
   degraded: boolean;
+  /** 归一化阶段产生的提示（如部分词缺少坐标被按行补录），由识别决策层合并到页面警告 */
+  warnings: string[];
 }
 
 /** 历史任务元信息 */
@@ -133,6 +135,10 @@ export interface HistoryPayload {
   degraded: boolean[];
   /** 每张图片在应用沙箱内的原图副本路径（供"重新识别"），无副本为 '' */
   sourcePaths: string[];
+  /** 每张图片的缩略图路径（删除任务时一并清理），无则为 '' */
+  thumbPaths: string[];
+  /** 识别阶段的整体警告（降级/失败原因），编辑页展示 */
+  warnings: string[];
   colWidths: number[][];
 }
 

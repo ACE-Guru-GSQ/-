@@ -120,6 +120,92 @@ for (const f of walk('entry/src/main/ets')) {
   }
 }
 
+// ---------- 9. 最终审计修复的结构性回归守卫 ----------
+const ets = (f) => read('entry/src/main/ets/' + f);
+const mustContain = (file, needle, why) => ok(ets(file).includes(needle), file + ' 缺少 "' + needle + '"（' + why + '）');
+const mustNotContain = (file, needle, why) => ok(!ets(file).includes(needle), file + ' 不得包含 "' + needle + '"（' + why + '）');
+// OCR 引擎生命周期：init 先于 recognizeText；release 在应用退出时调用
+mustContain('service/OcrService.ets', 'textRecognition.init(', 'P0：官方要求识别前初始化引擎');
+mustContain('service/OcrService.ets', 'textRecognition.release(', '引擎释放');
+mustContain('service/OcrService.ets', 'await OcrService.ensureInitialized()', 'recognizeText 前必须确保已初始化');
+mustContain('entryability/EntryAbility.ets', 'OcrService.releaseEngine()', '应用退出释放引擎');
+// 词级坐标解析必须经统一归一化器，不得在服务层手工解析行级坐标
+mustContain('service/OcrService.ets', 'OcrResultNormalizer.normalize(', 'P0：坐标仅在词级，需经归一化器');
+mustNotContain('service/OcrService.ets', "line['boundingBox']", '不得回退到旧的行级坐标解析');
+// 结构还原单一决策入口
+mustContain('service/PipelineController.ets', 'RecognitionLogic.buildPageGrid(', '识别流水线必须走统一决策路径');
+mustNotContain('service/PipelineController.ets', 'TableStructureEngine.buildFromLines(', '流水线不得绕过 RecognitionLogic');
+// 图像算法集中在纯模块
+mustContain('service/ImagePreprocessor.ets', 'ImageAlgorithms.orientationAction(', 'EXIF 方向映射（含 8=270 修正）');
+mustContain('service/ImagePreprocessor.ets', 'ImageAlgorithms.detectLines(', '表格线检测委托纯模块');
+mustContain('service/ImagePreprocessor.ets', 'editable: true', '解码后需 rotate/scale，必须可编辑');
+mustNotContain('service/ImagePreprocessor.ets', "'Left-bottom') >= 0", '不得保留旧的角度映射');
+// 历史存储：ID 校验 + 编解码器
+mustContain('service/HistoryStore.ets', 'HistoryCodec.isValidTaskId(', '路径穿越防护');
+mustContain('service/HistoryStore.ets', 'HistoryCodec.deserialize(', '读取数据必须校验修复');
+mustContain('service/HistoryStore.ets', 'HistoryCodec.serialize(', '写入统一序列化');
+mustNotContain('service/HistoryStore.ets', "from '@kit.ArkData'", '不得引入未使用的 preferences 依赖');
+// 返回按钮必须真正返回
+mustContain('common/UiKit.ets', 'router.back()', '顶栏返回按钮此前为空函数');
+// 导出：单次弹窗 + CREATE 标志
+mustContain('service/ExportService.ets', 'fileIo.OpenMode.CREATE', '保存到用户选择的位置需允许创建文件');
+mustContain('service/ExportService.ets', 'newFileNames: fileNames', '一次弹窗保存全部工作簿');
+// 版本号
+const appJson = read('AppScope/app.json5');
+ok(/"versionName"\s*:\s*"[0-9]+\.[0-9]+\.[0-9]+"/.test(appJson), 'AppScope/app.json5 versionName 必须为语义化版本');
+
+// ---------- 10. CI 工作流不变量（不得削弱） ----------
+const coreWf = read('.github/workflows/core-tests.yml');
+const hapWf = read('.github/workflows/harmonyos-build.yml');
+const relWf = read('.github/workflows/release.yml');
+ok(/^\s*node-tests:/m.test(coreWf), 'core-tests.yml 必须保留 job id node-tests（分支保护必需检查）');
+ok(/name:\s*HarmonyOS hvigor assembleHap/.test(hapWf), 'harmonyos-build.yml 必须保留 job 名 "HarmonyOS hvigor assembleHap"（分支保护必需检查）');
+ok(/pull_request/.test(coreWf) && /pull_request/.test(hapWf), '两个工作流都必须在 pull_request 上运行');
+ok(/hvigorw assembleHap/.test(hapWf), '必须执行真实 ArkTS 编译 hvigorw assembleHap');
+ok(/node tests\/run\.mjs/.test(coreWf), 'node-tests 必须运行 tests/run.mjs（自动发现全部测试）');
+ok(/contents:\s*write/.test(relWf) && !/write-all|permissions:\s*"write-all"/.test(relWf), '发布工作流权限仅限 contents: write');
+ok(!/v1\.0\.0/.test(relWf), '发布工作流不得硬编码旧版本号 v1.0.0（版本来自 AppScope/app.json5）');
+
+// ---------- 11. Android 工程与双平台 CI 不变量 ----------
+const androidWf = read('.github/workflows/android-build.yml');
+ok(/name:\s*Android gradle assembleDebug/.test(androidWf), 'android-build.yml 必须保留 job 名 "Android gradle assembleDebug"（分支保护必需检查）');
+ok(/pull_request/.test(androidWf), 'android-build.yml 必须在 pull_request 上运行');
+ok(/assembleDebug/.test(androidWf) && /lint/.test(androidWf) && /:core:test/.test(androidWf), 'Android CI 必须执行测试、assembleDebug 与 lint');
+ok(/ci_verify_apk\.sh/.test(androidWf), 'Android CI 必须执行 APK 验证脚本');
+ok(/ci_verify_apk\.sh/.test(relWf) && /checksums\.sha256/.test(relWf) && /android-debug\.apk/.test(relWf), '发布工作流必须构建并附带 APK 与 checksums.sha256');
+const manifest = read('android/app/src/main/AndroidManifest.xml').replace(/<!--[\s\S]*?-->/g, '');
+const usesPermLines = manifest.split('\n').filter(l => /<uses-permission/.test(l));
+ok(usesPermLines.every(l => /tools:node="remove"/.test(l)), 'AndroidManifest 不得申请任何权限（仅允许 tools:node="remove" 的移除声明）');
+ok(!/uses-permission android:name="[^"]*INTERNET"(?![^>]*tools:node="remove")/.test(manifest), 'AndroidManifest 不得声明 INTERNET 权限');
+ok(/tools:node="remove"/.test(manifest) && /INTERNET/.test(manifest), 'AndroidManifest 应显式移除依赖隐式合并的 INTERNET 权限');
+const appGradle = read('android/app/build.gradle.kts');
+ok(!/okhttp|retrofit|volley|play-services/.test(appGradle), 'Android 不得引入网络或 Play 服务依赖');
+ok(/text-recognition-chinese/.test(appGradle), 'Android 必须使用随包打包的端侧 OCR 模型');
+ok(/versionName = "([0-9]+\.[0-9]+\.[0-9]+)"/.test(appGradle), 'Android versionName 必须为语义化版本');
+const androidVersion = (appGradle.match(/versionName = "([0-9]+\.[0-9]+\.[0-9]+)"/) || [])[1];
+ok(androidVersion === (appJson.match(/"versionName"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+)"/) || [])[1], 'Android 与 HarmonyOS 版本号必须一致');
+
+// ---------- 12. 密钥 / 私钥扫描（全仓库，排除构建产物） ----------
+const secretPattern = /ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}/;
+const skipDirs = new Set(['.git', 'node_modules', 'build', '.gradle', '.hvigor', '.core', '.arkts', 'out', 'dist']);
+function walkAll(dir) {
+  const out = [];
+  for (const name of fs.readdirSync(dir)) {
+    if (skipDirs.has(name)) continue;
+    const full = path.join(dir, name);
+    const st = fs.statSync(full);
+    if (st.isDirectory()) out.push(...walkAll(full));
+    else if (!/\.(png|jpg|jpeg|hap|apk|jar|zip|webp|abc)$/i.test(name)) out.push(full);
+  }
+  return out;
+}
+let scanned = 0;
+for (const f of walkAll('.')) {
+  scanned++;
+  if (secretPattern.test(read(f))) errors.push('发现疑似密钥/Token: ' + f);
+}
+ok(scanned > 20, '密钥扫描应覆盖仓库文件（实际 ' + scanned + '）');
+
 // ---------- 结果 ----------
 console.log('校验项数:', checks);
 if (errors.length > 0) {

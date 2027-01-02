@@ -68,14 +68,21 @@ export class Geom {
     return n;
   }
 
-  /** 工作表名清洗：去非法字符，限 31 字符 */
+  /**
+   * 工作表名清洗（符合 Excel 约束）：去非法字符 \ / ? * [ ] :，限 31 字符，
+   * 首尾不得为单引号或空白，不得为空，不得使用保留名 History。
+   */
   static sanitizeSheetName(name: string): string {
-    let cleaned = name.replace(/[\\\/\?\*\[\]:]/g, ' ').trim();
+    let cleaned = name.replace(/[\\\/\?\*\[\]:]/g, ' ');
+    if (cleaned.length > 31) {
+      cleaned = cleaned.substring(0, 31);
+    }
+    cleaned = cleaned.replace(/^['\s]+|['\s]+$/g, '');
     if (cleaned.length === 0) {
       cleaned = 'Sheet';
     }
-    if (cleaned.length > 31) {
-      cleaned = cleaned.substring(0, 31);
+    if (cleaned.toLowerCase() === 'history') {
+      cleaned = 'History_';
     }
     return cleaned;
   }

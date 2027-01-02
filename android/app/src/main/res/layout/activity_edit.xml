@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:padding="8dp">
+        <Button android:id="@+id/btn_back" style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="← 返回" />
+        <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:textSize="18sp" android:textStyle="bold" />
+    </LinearLayout>
+    <HorizontalScrollView android:id="@+id/chips_scroll" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:scrollbars="none">
+        <LinearLayout android:id="@+id/chips" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:paddingStart="12dp" android:paddingEnd="12dp" />
+    </HorizontalScrollView>
+    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:scrollbars="none">
+        <LinearLayout android:id="@+id/toolbar" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp" />
+    </HorizontalScrollView>
+    <TextView android:id="@+id/warnings" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textSize="12sp" android:maxLines="3" android:ellipsize="end" android:paddingStart="16dp" android:paddingEnd="16dp"
+        android:paddingTop="4dp" android:paddingBottom="4dp" android:visibility="gone" />
+    <FrameLayout android:id="@+id/grid_container" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:padding="8dp">
+        <Button android:id="@+id/btn_save" style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="重新保存" />
+        <Button android:id="@+id/btn_rerecognize" style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="重新识别" />
+        <View android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp" />
+        <Button android:id="@+id/btn_export" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/export" />
+    </LinearLayout>
+</LinearLayout>

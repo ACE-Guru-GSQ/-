@@ -27,7 +27,17 @@ signingConfig/
 
 # 测试生成物
 tests/.core/
+tests/.arkts/
 tests/out/
 
 # 系统文件
 .DS_Store
+
+# Android / Gradle
+android/.kotlin/
+android/local.properties
+android/gradle-build.log
+android/**/.gradle/
+
+# 本地构建产物（APK/HAP 样例由 CI 产物与 Release 提供）
+dist/

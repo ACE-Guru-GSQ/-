@@ -34,17 +34,20 @@
 ## 三、识别流水线（PipelineController）
 
 ```
-读取 URI 字节 → 解码(≤2400) → EXIF 方向校正 → 缩放(≤1600)
-→ 倾斜估计(-6°~6° 投影方差) → 去斜 → 灰度 → Otsu 二值 → 表格线检测
-→ OCR（CoreVisionKit）
-→ 分支：
-   A. OCR 有坐标 + 检测到线  → buildFromLines（网格归属 + 合并识别）
-   B. OCR 有坐标 + 无线      → buildFromFlow（行聚类 + 列带分析）
+beginTask（分配任务目录）→ 读取 URI 字节 → 原图副本存入任务目录
+→ 解码(≤2400, editable) → EXIF 方向校正（8 种，先旋转后镜像）→ 缩放(≤1600)
+→ 倾斜估计(-6°~6° 投影方差) → 去斜 → 灰度 → Otsu 二值 → 表格线检测（以内容包围盒为基准）
+→ OCR（CoreVisionKit：init → recognizeText；词级 cornerPoints → OcrResultNormalizer）
+→ RecognitionLogic.buildPageGrid（唯一决策入口）：
    C. OCR 无坐标             → 诚实降级（按行重建，degraded 标记，UI 提示）
-→ 一图多表堆叠 → 缩略图/原图存档 → 历史任务保存
+   A. OCR 有坐标 + 检测到线  → buildFromLines（网格归属 + 合并识别），失败回退 B
+   B. OCR 有坐标 + 无线      → buildFromFlow（行聚类 + 列带分析），附"请核对"提示
+   D. 无文本                 → 空网格 + 引导提示
+→ 一图多表堆叠 → 缩略图存入任务目录 → completeTask（元信息/网格/警告/索引）
 ```
 
-单图失败不阻断批次（占位空表 + 警告）；任意阶段可取消（取消检查点贯穿）。
+单图失败不阻断批次（占位空表 + 警告 + failed 标记）；任意阶段可取消或整体失败 → `discardTask` 整体删除任务目录；
+启动时 `sweepOrphans` 清理上次中途退出的孤立目录。图像算法全部位于纯模块 `core/image/ImageAlgorithms.ets`。
 
 ## 四、表格结构还原算法
 
@@ -64,11 +67,11 @@ mergeCells、自动列宽。
 
 ```
 filesDir/
-├── history/index.json        索引（HistoryTaskMeta[]）
+├── history/index.json        索引（HistoryTaskMeta[]，经 HistoryCodec.parseIndex 校验）
 ├── history/<uuid>/meta.json  任务元信息
-├── history/<uuid>/table.json 完整网格数据（TableGrid[]）
-├── history/thumbs/*.png      缩略图
-├── history/sources/*.jpg     原图副本（供重新识别）
+├── history/<uuid>/table.json 完整网格数据（HistoryPayload：grids/names/warnings/…，经 HistoryCodec 校验修复）
+├── history/<uuid>/thumbs/<n>.png   缩略图（随任务删除）
+├── history/<uuid>/sources/<n>.img  原图副本（随任务删除；v1.0.0 旧版位于 history/thumbs|sources，删除任务时按记录清理）
 └── export/*.xlsx             导出副本
 ```
 

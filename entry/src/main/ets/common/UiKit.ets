@@ -2,6 +2,7 @@
  * Material Design 3 风格可复用组件（鸿蒙 ArkUI 原生实现）。
  * 令牌配色来自 Theme.palette()，随深浅色与种子色联动。
  */
+import { router } from '@kit.ArkUI';
 import { AppTheme } from './Theme';
 import type { Palette } from './Theme';
 
@@ -219,6 +220,16 @@ export struct M3Empty {
   }
 }
 
+/** 返回上一页；无上一页时回到首页（所有子页面的顶栏返回按钮共用） */
 export function routerBack(): void {
-  // 独立函数以便测试替换；router 在页面内调用
+  try {
+    router.back();
+  } catch (e) {
+    // 当前栈无页面可返回时回到首页
+    try {
+      router.replaceUrl({ url: 'pages/Index' });
+    } catch (e2) {
+      // 忽略：已处于首页
+    }
+  }
 }

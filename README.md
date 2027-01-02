@@ -48,7 +48,7 @@
 核心算法与 UI 无关，同一份源码既参与鸿蒙编译，也在 Node 中直接运行测试：
 
 ```bash
-node tests/run.mjs          # 33 项单元/集成测试 + 独立 Python 交叉验证
+node tests/run.mjs          # 85 项单元/集成测试 + 独立 Python 交叉验证 + 设备层类型检查 + 离线审计
 python3 scripts/verify_xlsx.py tests/out/*.xlsx   # 独立验证生成的 XLSX
 ```
 
@@ -64,6 +64,23 @@ python3 scripts/verify_xlsx.py tests/out/*.xlsx   # 独立验证生成的 XLSX
 2. 等待 hvigor 同步（本工程零第三方依赖，无需额外下载包）
 3. `Build → Build Hap(s)/APP(s) → Build Hap(s)` 生成 HAP
 4. 真机安装需要签名：在 DevEco 中登录华为开发者账号后使用自动签名，或在 AGC 生成调试证书/Profile（见 docs/DEVICE_COMPATIBILITY.md）
+
+## Android 平台（v1.1.0 新增）
+
+`android/` 为 Kotlin + Gradle 工程：`core`（纯 Kotlin，HarmonyOS core 算法的移植，88 项 JUnit 测试）与 `app`
+（相册/拍照导入、ML Kit 端侧 OCR、编辑、历史、XLSX 导出；11 项 JUnit 测试含 OCR 测试替身）。不申请任何权限。
+
+```bash
+cd android && ./gradlew --no-daemon :core:test :app:testDebugUnitTest assembleDebug lint   # JDK 17 + Android SDK 34
+```
+
+产物 `app/build/outputs/apk/debug/app-debug.apk`；CI 校验脚本 `scripts/ci_verify_apk.sh`（签名/包名/无网络权限/SHA256）。
+
+## 质量审计
+
+最终双平台交付报告：[docs/FINAL_DELIVERY.md](docs/FINAL_DELIVERY.md)；历史任务验收矩阵：[docs/HISTORY_ACCEPTANCE_MATRIX.md](docs/HISTORY_ACCEPTANCE_MATRIX.md)。
+
+v1.1.0 最终质量审计（历史任务验收矩阵、审查、修复、测试、交付状态）见 [FINAL_AUDIT_REPORT.md](FINAL_AUDIT_REPORT.md)。
 
 ## 兼容性与验证状态
 

@@ -36,7 +36,12 @@ struct Recognize {
   @State overallPct: number = 0;
   @State running: boolean = true;
   @State warnings: string[] = [];
+  @State failed: boolean = false;
+  @State thumbRevision: number = 0; // 缩略图加载完成后触发刷新
   private controller: PipelineController = new PipelineController();
+  private phases: string[] = ['读取图片', '图像预处理', '本地 OCR 识别', '表格结构还原'];
+  private thumbs: (image.PixelMap | null)[] = []; // 每张图仅解码一次，页面销毁时统一释放
+  private left: boolean = false;
 
   aboutToAppear(): void {
     HistoryStore.init(getContext(this) as common.UIAbilityContext);
@@ -49,10 +54,61 @@ struct Recognize {
         init.push(s);
       }
       this.states = init;
+      this.thumbs = [];
+      for (let i = 0; i < this.uris.length; i++) {
+        this.thumbs.push(null);
+      }
+      this.loadThumbs();
       this.start();
     } else {
       this.running = false;
       this.currentPhase = '未选择图片';
+    }
+  }
+
+  /** 页面离开（返回键/顶栏返回）：停止识别并释放缩略图，避免完成后跳转覆盖其它页面 */
+  aboutToDisappear(): void {
+    this.left = true;
+    this.controller.cancel();
+    for (const pm of this.thumbs) {
+      if (pm !== null) {
+        pm.release();
+      }
+    }
+    this.thumbs = [];
+  }
+
+  async loadThumbs(): Promise<void> {
+    for (let i = 0; i < this.uris.length; i++) {
+      if (this.left) {
+        return;
+      }
+      this.thumbs[i] = await this.decodeThumb(this.uris[i]);
+      this.thumbRevision++;
+    }
+  }
+
+  async decodeThumb(uri: string): Promise<image.PixelMap | null> {
+    try {
+      const file = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
+      try {
+        const src = image.createImageSource(file.fd);
+        let pm: image.PixelMap | null = null;
+        try {
+          pm = await src.createPixelMap({
+            editable: false,
+            desiredPixelFormat: image.PixelMapFormat.RGBA_8888,
+            desiredSize: { width: 128, height: 128 }
+          } as image.DecodingOptions);
+        } finally {
+          await src.release();
+        }
+        return pm;
+      } finally {
+        await fileIo.close(file.fd);
+      }
+    } catch (e) {
+      return null;
     }
   }
 
@@ -72,12 +128,18 @@ struct Recognize {
         (p: PipelineProgress): boolean => {
           this.currentPhase = p.phase;
           this.currentName = p.name;
-          this.overallPct = Math.round((p.current - 1) / p.total * 100);
+          // 总进度 = 已完成图数 + 当前图阶段进度（读取/预处理/OCR/还原 共 4 阶段）
+          const phaseIdx = this.phases.indexOf(p.phase);
+          // 未知阶段（如"保存历史记录"）：若是最后一张图则视为已完成当前图，避免进度回跳
+          const inImage = phaseIdx >= 0 ? (phaseIdx + 1) / this.phases.length : (p.current >= p.total ? 1 : 0);
+          this.overallPct = Math.min(99, Math.round(((p.current - 1) + inImage) / Math.max(1, p.total) * 100));
           const idx = p.current - 1;
           if (idx >= 0 && idx < this.states.length) {
-            const s = this.states[idx];
+            const next = this.states.slice(); // 重新赋值以触发 UI 刷新
+            const s = next[idx];
             s.phase = p.phase;
             s.done = false;
+            this.states = next;
           }
           return true;
         },
@@ -85,62 +147,52 @@ struct Recognize {
       );
       this.overallPct = 100;
       const done: RunState[] = [];
-      for (const s of this.states) {
+      for (let i = 0; i < this.states.length; i++) {
+        const s = this.states[i];
         s.done = true;
+        s.failed = i < output.failed.length && output.failed[i];
+        s.phase = s.failed ? '处理失败' : '完成';
         done.push(s);
       }
       this.states = done;
       this.warnings = output.warnings;
       this.running = false;
-      // 保存缩略图路径到任务，供历史列表展示
-      this.goEdit(output.taskId, output.warnings);
+      if (!this.left) {
+        this.goEdit(output.taskId);
+      }
     } catch (err) {
       this.running = false;
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.indexOf('取消') >= 0) {
-        promptAction.showToast({ message: '已取消识别' });
-        router.back();
+        this.currentPhase = '已取消识别';
+        if (!this.left) {
+          promptAction.showToast({ message: '已取消识别' });
+          router.back();
+        }
       } else {
+        this.failed = true;
         this.currentPhase = '失败：' + msg;
         promptAction.showToast({ message: '识别失败：' + msg, duration: 3000 });
       }
     }
   }
 
-  goEdit(taskId: string, warnings: string[]): void {
-    let warnMsg = '';
-    if (warnings.length > 0) {
-      warnMsg = warnings[0].length > 60 ? warnings[0].substring(0, 60) : warnings[0];
-    }
+  /** 进入编辑页（警告已随任务持久化，由编辑页横幅展示） */
+  goEdit(taskId: string): void {
     const param: TaskRouteParam = { taskId: taskId };
     router.replaceUrl({ url: 'pages/TableEdit', params: param });
-  }
-
-  async loadThumb(uri: string): Promise<image.PixelMap | null> {
-    try {
-      const file = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
-      try {
-        const src = image.createImageSource(file.fd);
-        const pm = await src.createPixelMap({
-          desiredPixelFormat: image.PixelMapFormat.RGBA_8888,
-          desiredSize: { width: 120, height: 120 }
-        } as image.DecodingOptions);
-        await src.release();
-        return pm;
-      } finally {
-        await fileIo.close(file.fd);
-      }
-    } catch (e) {
-      return null;
-    }
   }
 
   build() {
     Column() {
       M3TopBar({
-        title: this.running ? '识别中' : '识别完成',
+        title: this.running ? '识别中' : this.failed ? '识别失败' : '识别完成',
         showBack: true,
-        actions: (): void => {}
+        actions: (): void => {},
+        onBack: (): void => {
+          this.controller.cancel(); // 返回即取消，不再在后台继续占用识别引擎
+          router.back();
+        }
       })
       // 总进度
       Column({ space: 10 }) {
@@ -157,8 +209,11 @@ struct Recognize {
         if (this.running) {
           Row({ space: 8 }) {
             LoadingProgress().width(18).height(18).color(palette().primary)
-            Text(this.currentPhase).fontSize(13).fontColor(palette().onSurfaceVariant)
+            Text(this.currentPhase).fontSize(13).fontColor(palette().onSurfaceVariant).layoutWeight(1)
+              .maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
           }
+        } else if (this.failed) {
+          Text(this.currentPhase).fontSize(13).fontColor(palette().error).maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
         }
       }
       .padding({ left: 20, right: 20, top: 8, bottom: 8 })
@@ -168,7 +223,13 @@ struct Recognize {
         ForEach(this.states, (s: RunState, idx: number) => {
           ListItem() {
             Row({ space: 12 }) {
-              ImagePreview({ uri: this.uris[idx] })
+              Column() {
+                if (this.thumbRevision >= 0 && idx < this.thumbs.length && this.thumbs[idx] !== null) {
+                  Image(this.thumbs[idx] as image.PixelMap).width(64).height(64).borderRadius(10).objectFit(ImageFit.Cover)
+                } else {
+                  Text('🖼️').fontSize(26).width(64).height(64).textAlign(TextAlign.Center)
+                }
+              }
               Column({ space: 4 }) {
                 Text(s.name).fontSize(15).fontColor(palette().onSurface).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
                 Text(s.done ? '完成' : s.phase).fontSize(12).fontColor(s.failed ? palette().error : palette().onSurfaceVariant)
@@ -184,7 +245,7 @@ struct Recognize {
             .borderRadius(16)
             .backgroundColor(palette().surfaceContainer)
           }
-        }, (s: RunState) => s.name + s.phase)
+        }, (s: RunState, idx: number) => idx + '-' + s.phase) // 含下标：同名图片不会冲突；含阶段：状态变化时刷新
       }
       .layoutWeight(1)
       .padding({ left: 20, right: 20 })
@@ -214,44 +275,5 @@ struct Recognize {
     .width('100%')
     .height('100%')
     .backgroundColor(palette().background)
-  }
-}
-
-@Component
-struct ImagePreview {
-  @Prop uri: string = '';
-  @State pm: image.PixelMap | null = null;
-
-  aboutToAppear(): void {
-    this.load();
-  }
-
-  async load(): Promise<void> {
-    try {
-      const file = await fileIo.open(this.uri, fileIo.OpenMode.READ_ONLY);
-      try {
-        const src = image.createImageSource(file.fd);
-        const pm = await src.createPixelMap({
-          desiredPixelFormat: image.PixelMapFormat.RGBA_8888,
-          desiredSize: { width: 120, height: 120 }
-        } as image.DecodingOptions);
-        await src.release();
-        this.pm = pm;
-      } finally {
-        await fileIo.close(file.fd);
-      }
-    } catch (e) {
-      this.pm = null;
-    }
-  }
-
-  build() {
-    Column() {
-      if (this.pm !== null) {
-        Image(this.pm).width(64).height(64).borderRadius(10).objectFit(ImageFit.Cover)
-      } else {
-        Text('🖼️').fontSize(26).width(64).height(64).textAlign(TextAlign.Center)
-      }
-    }
   }
 }

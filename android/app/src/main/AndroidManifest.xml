@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  完全离线应用：不申请任何权限（包括 INTERNET），不申请存储/相机/媒体权限。
+  - 相册：系统 Photo Picker（无需权限）；拍照：ACTION_IMAGE_CAPTURE + FileProvider（无需 CAMERA 权限）
+  - OCR：ML Kit 端侧文字识别，模型随 APK 打包
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      ML Kit 依赖（transport-backend-cct）的清单会隐式合并 INTERNET / ACCESS_NETWORK_STATE 权限，
+      用于其自身指标上报。本应用完全离线，显式移除这两项权限：系统层面禁止任何网络访问，遥测无法发出。
+      CI 的 scripts/ci_verify_apk.sh 会校验最终 APK 不含 INTERNET 权限。
+    -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+
+    <application
+        android:name=".App"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Oitx"
+        tools:targetApi="34">
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".ui.RecognizeActivity" android:exported="false" />
+        <activity android:name=".ui.EditActivity" android:exported="false" />
+        <activity android:name=".ui.HistoryActivity" android:exported="false" />
+        <activity android:name=".ui.FilesActivity" android:exported="false" />
+        <activity android:name=".ui.SettingsActivity" android:exported="false" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

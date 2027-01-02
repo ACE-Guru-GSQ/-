@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Oitx" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/oitx_primary</item>
+        <item name="colorOnPrimary">@android:color/white</item>
+        <item name="colorSurface">@color/oitx_surface</item>
+        <item name="android:statusBarColor">@color/oitx_surface</item>
+    </style>
+</resources>
